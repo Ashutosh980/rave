@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_background/flutter_background.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -83,6 +85,7 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   String? _viewerHostId;
   bool _listenersRegistered = false;
   bool _viewerConnecting = false;
+  bool _backgroundEnabled = false;
 
   /// Used when the server can't be asked (e.g. an older backend).
   static const _fallbackIceServers = [
@@ -147,6 +150,10 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
         }
       }
 
+      if (source == LiveStreamSource.screen && Platform.isAndroid) {
+        await _startAndroidScreenCapture();
+      }
+
       final stream = await _captureStream(source);
       state = state.copyWith(
         isActive: true,
@@ -162,11 +169,45 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
         source: source == LiveStreamSource.screen ? 'screen' : 'camera',
       );
     } catch (e) {
+      await _stopBackgroundService();
       state = state.copyWith(
         isConnecting: false,
         isActive: false,
         error: e.toString(),
       );
+    }
+  }
+
+  /// Android 14+ only allows screen capture while a foreground service of
+  /// type mediaProjection is running, so ask for the capture permission and
+  /// start that service before getDisplayMedia. Without it Android kills the
+  /// app with a SecurityException as soon as capture starts.
+  Future<void> _startAndroidScreenCapture() async {
+    final allowed = await Helper.requestCapturePermission();
+    if (!allowed) throw Exception('Screen sharing permission denied');
+
+    final initialized = await FlutterBackground.initialize(
+      androidConfig: const FlutterBackgroundAndroidConfig(
+        notificationTitle: 'Rave',
+        notificationText: 'Sharing your screen',
+        notificationIcon:
+            AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+        shouldRequestBatteryOptimizationsOff: false,
+      ),
+    );
+    if (!initialized || !await FlutterBackground.enableBackgroundExecution()) {
+      throw Exception('Could not start screen sharing');
+    }
+    _backgroundEnabled = true;
+  }
+
+  Future<void> _stopBackgroundService() async {
+    if (!_backgroundEnabled) return;
+    _backgroundEnabled = false;
+    try {
+      await FlutterBackground.disableBackgroundExecution();
+    } catch (e) {
+      debugPrint('Could not stop background service: $e');
     }
   }
 
@@ -382,6 +423,8 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
     _viewerPeerConnection = null;
     _viewerHostId = null;
     state.remoteStream?.getTracks().forEach((t) => t.stop());
+
+    await _stopBackgroundService();
   }
 
   Future<void> _cleanup() async {
