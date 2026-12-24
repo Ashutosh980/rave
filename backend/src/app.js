@@ -3,9 +3,11 @@ const cors = require('cors');
 const multer = require('multer');
 const roomRoutes = require('./routes/roomRoutes');
 const videoRoutes = require('./routes/videoRoutes');
+const { TRUST_PROXY } = require('./config');
 
 function createApp() {
   const app = express();
+  app.set('trust proxy', TRUST_PROXY);
 
   app.use(cors());
   app.use(express.json());

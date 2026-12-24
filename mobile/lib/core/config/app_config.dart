@@ -16,6 +16,10 @@ class AppConfig {
   /// Resync participant playback when drift exceeds this threshold.
   static const int driftThresholdMs = 500;
 
+  /// Must match the backend's MAX_CHAT_MESSAGE_LENGTH and MAX_USERNAME_LENGTH.
+  static const int maxChatMessageLength = 500;
+  static const int maxUsernameLength = 32;
+
   /// How often non-host clients check for playback drift.
   static const Duration driftCheckInterval = Duration(seconds: 2);
 

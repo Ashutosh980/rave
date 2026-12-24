@@ -13,8 +13,9 @@ for (const room of rooms.values()) {
   room.emptySince = Date.now();
 }
 
+/** Uppercased, trimmed room ID, or null if roomId isn't a string. */
 function normalizeRoomId(roomId) {
-  return roomId?.trim().toUpperCase();
+  return typeof roomId === 'string' ? roomId.trim().toUpperCase() : null;
 }
 
 const saver = createSaver(rooms);
