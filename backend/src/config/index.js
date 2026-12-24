@@ -25,6 +25,15 @@ function parseTrustProxy(value) {
   return Number.isInteger(hops) ? hops : value;
 }
 const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
+/**
+ * Web origins allowed to call the API from a browser, comma-separated
+ * (e.g. "https://rave.example.com"). Empty by default: the mobile app
+ * doesn't need CORS. "*" allows every site; avoid it in production.
+ */
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 const DRIFT_THRESHOLD_MS = 500;
 /** Rooms with nobody connected for this long are deleted, with their video. */
 const ROOM_IDLE_TTL_MINUTES = parseInt(process.env.ROOM_IDLE_TTL_MINUTES || '60', 10);
@@ -41,6 +50,7 @@ module.exports = {
   MAX_CHAT_MESSAGE_LENGTH,
   MAX_USERNAME_LENGTH,
   TRUST_PROXY,
+  CORS_ORIGINS,
   DRIFT_THRESHOLD_MS,
   ROOM_IDLE_TTL_MINUTES,
   ROOM_CLEANUP_INTERVAL_MINUTES,
