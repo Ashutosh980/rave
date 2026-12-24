@@ -4,12 +4,20 @@ const multer = require('multer');
 const roomRoutes = require('./routes/roomRoutes');
 const videoRoutes = require('./routes/videoRoutes');
 const { TRUST_PROXY } = require('./config');
+const { isOriginAllowed } = require('./utils/origins');
 
 function createApp() {
   const app = express();
   app.set('trust proxy', TRUST_PROXY);
 
-  app.use(cors());
+  // Refuse requests from web pages on sites that aren't allowed. CORS alone
+  // only stops the browser reading the reply; a simple cross-site request
+  // (like a form upload) would still run, so turn it away here.
+  app.use((req, res, next) => {
+    if (isOriginAllowed(req.headers.origin)) return next();
+    return res.status(403).json({ error: 'ORIGIN_NOT_ALLOWED', message: 'Origin not allowed' });
+  });
+  app.use(cors({ origin: (origin, cb) => cb(null, isOriginAllowed(origin)) }));
   app.use(express.json());
 
   app.get('/', (_req, res) => {

@@ -3,8 +3,10 @@ const { getRoom, setLiveStream } = require('../services/roomService');
 const { getIceServers } = require('../services/iceService');
 
 /**
- * Phase 2 WebRTC signaling stubs.
- * See docs/LIVE_STREAM.md for full design.
+ * Live streaming signaling. The server never handles media: it tracks
+ * whether the host is live, hands out STUN/TURN servers, and relays WebRTC
+ * offers, answers and ICE candidates between two participants in the same
+ * room. See docs/LIVE_STREAM.md.
  */
 function registerWebRtcHandlers(io, socket) {
   // STUN/TURN servers for a peer connection. Only for sockets that have

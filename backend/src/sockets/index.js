@@ -3,6 +3,7 @@ const { registerSocketHandlers } = require('./roomHandlers');
 const { registerSyncHandlers } = require('./syncHandlers');
 const { registerWebRtcHandlers } = require('./webrtcHandlers');
 const { setIo } = require('./io');
+const { isOriginAllowed } = require('../utils/origins');
 const { applySocketRateLimit, pruneSocketLimiters } = require('./rateLimit');
 
 /**
@@ -13,8 +14,14 @@ const { applySocketRateLimit, pruneSocketLimiters } = require('./rateLimit');
 function initSockets(httpServer) {
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: (origin, cb) => cb(null, isOriginAllowed(origin)),
       methods: ['GET', 'POST'],
+    },
+    // CORS headers don't apply to WebSocket connections, so check the
+    // Origin on every handshake (WebSocket and polling) as well.
+    allowRequest: (req, cb) => {
+      const ok = isOriginAllowed(req.headers.origin);
+      cb(ok ? null : 'Origin not allowed', ok);
     },
     pingInterval: 10000,
     pingTimeout: 5000,
