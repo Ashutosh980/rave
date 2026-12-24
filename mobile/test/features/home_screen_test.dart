@@ -43,4 +43,27 @@ void main() {
     final text = tester.widget<TextField>(field('Username')).controller!.text;
     expect(text.length, AppConfig.maxUsernameLength);
   });
+
+  testWidgets('does not overflow when the keyboard leaves little height', (tester) async {
+    // Same height the emulator had with the keyboard open (about 450 px).
+    tester.view.physicalSize = const Size(1080, 1400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+
+    await pumpApp(tester);
+    expect(tester.takeException(), isNull);
+
+    // The buttons can still be reached by scrolling.
+    await tester.scrollUntilVisible(
+      find.text('Join Room'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Join Room'), findsOneWidget);
+  });
 }

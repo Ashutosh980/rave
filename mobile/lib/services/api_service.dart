@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,14 +23,32 @@ class ApiService {
   final String baseUrl;
   final http.Client _client;
 
+  /// How long to wait for the server before giving up. Without a limit, an
+  /// unreachable server leaves the app waiting (and spinning) forever.
+  static const requestTimeout = Duration(seconds: 15);
+
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
+  /// Runs a request with [requestTimeout], turning network failures into an
+  /// [ApiException] with a message people can act on.
+  Future<T> _send<T>(Future<T> request) async {
+    try {
+      return await request.timeout(requestTimeout);
+    } on TimeoutException {
+      throw ApiException('The server is not responding. Check your connection and try again.');
+    } on SocketException {
+      throw ApiException("Can't reach the server. Check your connection and the server URL.");
+    } on http.ClientException {
+      throw ApiException("Can't reach the server. Check your connection and the server URL.");
+    }
+  }
+
   Future<CreateRoomResponse> createRoom(String username) async {
-    final response = await _client.post(
+    final response = await _send(_client.post(
       _uri('/api/rooms'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'username': username}),
-    );
+    ));
 
     if (response.statusCode == 201) {
       return CreateRoomResponse.fromJson(
@@ -41,7 +60,7 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> getRoom(String roomId) async {
-    final response = await _client.get(_uri('/api/rooms/$roomId'));
+    final response = await _send(_client.get(_uri('/api/rooms/$roomId')));
 
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;

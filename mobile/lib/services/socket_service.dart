@@ -169,7 +169,14 @@ class SocketService {
       }
     });
 
-    return completer.future;
+    // socket.io holds messages until it connects; if the server can't be
+    // reached the reply never comes, so don't wait forever.
+    return completer.future.timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => throw SocketException(
+        "Can't connect to the server. Check your connection and try again.",
+      ),
+    );
   }
 }
 
