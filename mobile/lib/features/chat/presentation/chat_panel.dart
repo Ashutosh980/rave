@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/utils/time_utils.dart';
 import '../../room/providers/room_provider.dart';
 
@@ -103,8 +104,10 @@ class _ChatPanelState extends ConsumerState<ChatPanel> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
+                    maxLength: AppConfig.maxChatMessageLength,
                     decoration: const InputDecoration(
                       hintText: 'Say something...',
+                      counterText: '', // keep the chat bar compact
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),

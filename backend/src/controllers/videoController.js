@@ -10,7 +10,12 @@ const {
   getVideoContentType,
   VIDEO_CONTENT_TYPES,
 } = require('../services/videoService');
-const { parseRangeHeader, streamRange } = require('../utils/rangeRequest');
+const {
+  parseRangeHeader,
+  streamRange,
+  sendUnsatisfiable,
+  pipeFile,
+} = require('../utils/rangeRequest');
 const { getIo } = require('../sockets/io');
 
 function broadcastVideoReady(roomId) {
@@ -91,6 +96,9 @@ function streamVideoHandler(req, res) {
 
   res.set('Accept-Ranges', 'bytes');
 
+  if (range?.unsatisfiable) {
+    return sendUnsatisfiable(res, fileSize);
+  }
   if (range) {
     return streamRange(res, filePath, range, fileSize, contentType);
   }
@@ -99,7 +107,7 @@ function streamVideoHandler(req, res) {
     'Content-Length': fileSize,
     'Content-Type': contentType,
   });
-  fs.createReadStream(filePath).pipe(res);
+  pipeFile(res, filePath);
 }
 
 module.exports = { upload, uploadVideoHandler, streamVideoHandler };

@@ -3,6 +3,7 @@ const { registerSocketHandlers } = require('./roomHandlers');
 const { registerSyncHandlers } = require('./syncHandlers');
 const { registerWebRtcHandlers } = require('./webrtcHandlers');
 const { setIo } = require('./io');
+const { applySocketRateLimit, pruneSocketLimiters } = require('./rateLimit');
 
 /**
  * Attaches Socket.IO to the HTTP server.
@@ -21,7 +22,13 @@ function initSockets(httpServer) {
 
   setIo(io);
 
+  const pruneTimer = setInterval(pruneSocketLimiters, 60_000);
+  pruneTimer.unref();
+
   io.on('connection', (socket) => {
+    // Registered first, so every event below is limited.
+    applySocketRateLimit(socket);
+
     // Clock sync: clients measure their offset from server time (NTP-style).
     socket.on('time_sync', (_payload, ack) => {
       if (typeof ack === 'function') ack({ serverTime: Date.now() });

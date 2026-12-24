@@ -4,6 +4,7 @@ const { initSockets } = require('./sockets');
 const { ensureStorageDir } = require('./services/videoService');
 const { startRoomCleanup } = require('./services/cleanupService');
 const { flushRooms } = require('./services/roomService');
+const { startPruning } = require('./middleware/rateLimit');
 const { describeIceConfig } = require('./services/iceService');
 const { PORT, HOST } = require('./config');
 
@@ -13,6 +14,7 @@ const app = createApp();
 const server = http.createServer(app);
 initSockets(server);
 startRoomCleanup();
+startPruning();
 
 server.listen(PORT, HOST, () => {
   console.log(`Rave backend listening on http://${HOST}:${PORT}`);

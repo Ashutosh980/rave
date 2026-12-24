@@ -1,10 +1,17 @@
 const { createRoom, getRoom, serializeRoomPublic } = require('../services/roomService');
+const { MAX_USERNAME_LENGTH } = require('../config');
 
 function createRoomHandler(req, res) {
   const { username } = req.body;
 
   if (!username || typeof username !== 'string' || !username.trim()) {
     return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'username is required' });
+  }
+  if (username.trim().length > MAX_USERNAME_LENGTH) {
+    return res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: `username must be at most ${MAX_USERNAME_LENGTH} characters`,
+    });
   }
 
   const { room, hostId, hostToken } = createRoom(username);

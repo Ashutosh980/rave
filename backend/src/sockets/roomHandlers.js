@@ -9,6 +9,7 @@ const {
   countConnected,
   normalizeRoomId,
 } = require('../services/roomService');
+const { MAX_CHAT_MESSAGE_LENGTH, MAX_USERNAME_LENGTH } = require('../config');
 
 /** socketId -> { roomId, participantId, username } */
 const socketRegistry = new Map();
@@ -20,12 +21,24 @@ function getSocketContext(socket) {
 function registerSocketHandlers(io, socket) {
   socket.on('join_room', (payload, ack) => {
     const { roomId: rawRoomId, username, participantId, participantToken } = payload || {};
-    const roomId = normalizeRoomId(rawRoomId);
-
-    if (!roomId || !username) {
-      const err = { code: 'VALIDATION_ERROR', message: 'roomId and username are required' };
+    const reject = (message) => {
+      const err = { code: 'VALIDATION_ERROR', message };
       socket.emit('error', err);
       if (typeof ack === 'function') ack({ ok: false, ...err });
+    };
+
+    // Check types first: .trim() on a non-string would throw.
+    if (typeof rawRoomId !== 'string' || typeof username !== 'string') {
+      reject('roomId and username are required');
+      return;
+    }
+    const roomId = normalizeRoomId(rawRoomId);
+    if (!roomId || !username.trim()) {
+      reject('roomId and username are required');
+      return;
+    }
+    if (username.trim().length > MAX_USERNAME_LENGTH) {
+      reject(`username must be at most ${MAX_USERNAME_LENGTH} characters`);
       return;
     }
 
@@ -120,6 +133,13 @@ function registerSocketHandlers(io, socket) {
     const content = payload?.content;
     if (!content || typeof content !== 'string' || !content.trim()) {
       socket.emit('error', { code: 'VALIDATION_ERROR', message: 'Message content is required' });
+      return;
+    }
+    if (content.trim().length > MAX_CHAT_MESSAGE_LENGTH) {
+      socket.emit('error', {
+        code: 'VALIDATION_ERROR',
+        message: `Message must be at most ${MAX_CHAT_MESSAGE_LENGTH} characters`,
+      });
       return;
     }
 
