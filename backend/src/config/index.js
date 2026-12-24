@@ -9,6 +9,10 @@ const ROOMS_FILE = process.env.ROOMS_FILE
   || path.join(VIDEO_STORAGE_DIR, '../rooms.json');
 /** Room changes within this window are batched into one write. */
 const PERSIST_DEBOUNCE_MS = parseInt(process.env.PERSIST_DEBOUNCE_MS || '1000', 10);
+/** LiveKit (live streaming media server). All three are needed to stream. */
+const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
+const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || '';
+const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || '';
 const MAX_VIDEO_SIZE_MB = parseInt(process.env.MAX_VIDEO_SIZE_MB || '2048', 10);
 const MAX_CHAT_MESSAGES = 100;
 const MAX_CHAT_MESSAGE_LENGTH = 500;
@@ -51,6 +55,9 @@ module.exports = {
   MAX_USERNAME_LENGTH,
   TRUST_PROXY,
   CORS_ORIGINS,
+  LIVEKIT_URL,
+  LIVEKIT_API_KEY,
+  LIVEKIT_API_SECRET,
   DRIFT_THRESHOLD_MS,
   ROOM_IDLE_TTL_MINUTES,
   ROOM_CLEANUP_INTERVAL_MINUTES,

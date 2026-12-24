@@ -14,12 +14,9 @@ const SOCKET_EVENT_LIMITS = {
   sync_rate: [20, 5],
   video_ready: [5, 0.5],
   time_sync: [10, 1],
-  get_ice_servers: [10, 1],
+  get_livekit_token: [10, 0.5],
   live_stream_start: [5, 0.2],
   live_stream_stop: [5, 0.2],
-  webrtc_offer: [20, 2],
-  webrtc_answer: [20, 2],
-  webrtc_ice_candidate: [100, 20], // candidates arrive in bursts
 };
 
 /** Events not listed above share this limit. */

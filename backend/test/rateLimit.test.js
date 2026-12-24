@@ -100,9 +100,9 @@ describe('socket rate limit', () => {
   it('answers an acknowledgement with ok: false when limited', () => {
     const socket = fakeSocket('s-ack');
     applySocketRateLimit(socket);
-    socket.on('get_ice_servers', (_p, ack) => ack({ ok: true }));
+    socket.on('get_livekit_token', (_p, ack) => ack({ ok: true }));
     const replies = [];
-    for (let i = 0; i < 11; i += 1) socket.receive('get_ice_servers', {}, (r) => replies.push(r));
+    for (let i = 0; i < 11; i += 1) socket.receive('get_livekit_token', {}, (r) => replies.push(r));
     assert.equal(replies.filter((r) => r.ok).length, 10);
     assert.equal(replies.at(-1).code, 'RATE_LIMITED');
   });

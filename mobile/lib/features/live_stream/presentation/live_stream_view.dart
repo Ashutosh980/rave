@@ -1,61 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 
 import '../providers/live_stream_provider.dart';
 
-class LiveStreamView extends ConsumerStatefulWidget {
+class LiveStreamView extends ConsumerWidget {
   const LiveStreamView({super.key});
 
   @override
-  ConsumerState<LiveStreamView> createState() => _LiveStreamViewState();
-}
-
-class _LiveStreamViewState extends ConsumerState<LiveStreamView> {
-  final _renderer = RTCVideoRenderer();
-  MediaStream? _attachedStream;
-
-  @override
-  void initState() {
-    super.initState();
-    _renderer.initialize();
-  }
-
-  @override
-  void dispose() {
-    _renderer.dispose();
-    super.dispose();
-  }
-
-  void _attachStream(MediaStream? stream) {
-    if (_attachedStream == stream) return;
-    _attachedStream = stream;
-    _renderer.srcObject = stream;
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final live = ref.watch(liveStreamProvider);
-    final stream = live.localStream ?? live.remoteStream;
+    final track = live.videoTrack;
 
-    ref.listen(liveStreamProvider, (prev, next) {
-      final nextStream = next.localStream ?? next.remoteStream;
-      _attachStream(nextStream);
-    });
-
-    _attachStream(stream);
-
-    if (!live.showLiveVideo && !live.isConnecting) {
+    if (track == null && !live.isConnecting) {
       return const SizedBox.shrink();
     }
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (live.showLiveVideo)
-          RTCVideoView(
-            _renderer,
-            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+        if (track != null)
+          ColoredBox(
+            color: Colors.black,
+            child: lk.VideoTrackRenderer(
+              track,
+              // Keyed by track so a new stream gets a fresh renderer.
+              key: ValueKey(track.sid ?? track.mediaStreamTrack.id),
+              fit: lk.VideoViewFit.contain,
+            ),
           )
         else
           const ColoredBox(

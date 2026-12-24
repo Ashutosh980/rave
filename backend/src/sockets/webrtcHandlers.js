@@ -1,24 +1,43 @@
 const { getSocketContext } = require('./roomHandlers');
 const { getRoom, setLiveStream } = require('../services/roomService');
-const { getIceServers } = require('../services/iceService');
+const { createLiveKitToken, isLiveKitConfigured } = require('../services/livekitService');
 
 /**
- * Live streaming signaling. The server never handles media: it tracks
- * whether the host is live, hands out STUN/TURN servers, and relays WebRTC
- * offers, answers and ICE candidates between two participants in the same
- * room. See docs/LIVE_STREAM.md.
+ * Live streaming signaling. Video goes through LiveKit, never through this
+ * server: the host publishes once to a LiveKit room and LiveKit forwards it
+ * to every viewer. This server tracks whether the host is live and hands
+ * each participant a LiveKit token (publish rights for the host only).
+ * See docs/LIVE_STREAM.md.
  */
 function registerWebRtcHandlers(io, socket) {
-  // STUN/TURN servers for a peer connection. Only for sockets that have
-  // joined a room, so TURN credentials aren't handed to anyone who connects.
-  socket.on('get_ice_servers', (_payload, ack) => {
+  socket.on('get_livekit_token', async (_payload, ack) => {
     if (typeof ack !== 'function') return;
     const ctx = getSocketContext(socket);
     if (!ctx) {
       ack({ ok: false, code: 'NOT_IN_ROOM', message: 'Join a room first' });
       return;
     }
-    ack({ ok: true, ...getIceServers(ctx.participantId) });
+    const room = getRoom(ctx.roomId);
+    if (!room) {
+      ack({ ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' });
+      return;
+    }
+    if (!isLiveKitConfigured()) {
+      ack({ ok: false, code: 'LIVE_STREAM_UNAVAILABLE', message: 'Live streaming is not set up on this server' });
+      return;
+    }
+    try {
+      const result = await createLiveKitToken({
+        roomId: room.id,
+        participantId: ctx.participantId,
+        username: ctx.username,
+        isHost: room.hostId === ctx.participantId,
+      });
+      ack({ ok: true, ...result });
+    } catch (err) {
+      console.error('Failed to create LiveKit token:', err.message);
+      ack({ ok: false, code: 'LIVE_STREAM_UNAVAILABLE', message: 'Could not start live streaming' });
+    }
   });
 
   socket.on('live_stream_start', (payload) => {
@@ -28,6 +47,10 @@ function registerWebRtcHandlers(io, socket) {
     const room = getRoom(ctx.roomId);
     if (!room || room.hostId !== ctx.participantId) {
       socket.emit('error', { code: 'NOT_HOST', message: 'Only the host can start a live stream' });
+      return;
+    }
+    if (!isLiveKitConfigured()) {
+      socket.emit('error', { code: 'LIVE_STREAM_UNAVAILABLE', message: 'Live streaming is not set up on this server' });
       return;
     }
 
@@ -49,36 +72,6 @@ function registerWebRtcHandlers(io, socket) {
     setLiveStream(ctx.roomId, false);
     io.to(ctx.roomId).emit('live_stream_ended', { hostId: ctx.participantId });
   });
-
-  const relayEvents = ['webrtc_offer', 'webrtc_answer', 'webrtc_ice_candidate'];
-
-  for (const event of relayEvents) {
-    socket.on(event, (payload) => {
-      const ctx = getSocketContext(socket);
-      if (!ctx) return;
-
-      const toParticipantId = payload?.toParticipantId;
-      if (!toParticipantId) {
-        socket.emit('error', { code: 'VALIDATION_ERROR', message: 'toParticipantId is required' });
-        return;
-      }
-
-      const room = getRoom(ctx.roomId);
-      if (!room || !room.participants.has(toParticipantId)) {
-        socket.emit('error', { code: 'PARTICIPANT_NOT_FOUND', message: 'Recipient not in room' });
-        return;
-      }
-
-      const recipient = room.participants.get(toParticipantId);
-      if (!recipient?.socketId) return;
-
-      io.to(recipient.socketId).emit(event, {
-        fromParticipantId: ctx.participantId,
-        sdp: payload.sdp,
-        candidate: payload.candidate,
-      });
-    });
-  }
 }
 
 module.exports = { registerWebRtcHandlers };

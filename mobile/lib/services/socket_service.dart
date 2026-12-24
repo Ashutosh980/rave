@@ -130,48 +130,17 @@ class SocketService {
     emit(SocketEvents.liveStreamStop, {});
   }
 
-  void sendWebRtcOffer({
-    required String toParticipantId,
-    required Map<String, dynamic> sdp,
-  }) {
-    emit(SocketEvents.webrtcOffer, {
-      'toParticipantId': toParticipantId,
-      'sdp': sdp,
-    });
-  }
-
-  void sendWebRtcAnswer({
-    required String toParticipantId,
-    required Map<String, dynamic> sdp,
-  }) {
-    emit(SocketEvents.webrtcAnswer, {
-      'toParticipantId': toParticipantId,
-      'sdp': sdp,
-    });
-  }
-
-  void sendWebRtcIceCandidate({
-    required String toParticipantId,
-    required Map<String, dynamic> candidate,
-  }) {
-    emit(SocketEvents.webrtcIceCandidate, {
-      'toParticipantId': toParticipantId,
-      'candidate': candidate,
-    });
-  }
-
-  /// STUN/TURN servers for a new peer connection, in RTCPeerConnection
-  /// `iceServers` format. TURN credentials may be short-lived, so ask again
-  /// for each connection rather than caching.
-  Future<List<Map<String, dynamic>>> getIceServers() async {
-    final ack = await _emitWithAck(SocketEvents.getIceServers, {})
-        .timeout(const Duration(seconds: 5));
-    final servers = ack['iceServers'];
-    if (servers is! List) throw SocketException('Invalid ICE server list');
-    return servers
-        .whereType<Map>()
-        .map((s) => Map<String, dynamic>.from(s))
-        .toList();
+  /// Credentials for joining this room's LiveKit room: publishing rights
+  /// for the host, watch-only for everyone else.
+  Future<LiveKitCredentials> getLiveKitToken() async {
+    final ack = await _emitWithAck(SocketEvents.getLiveKitToken, {})
+        .timeout(const Duration(seconds: 10));
+    final url = ack['url'];
+    final token = ack['token'];
+    if (url is! String || token is! String) {
+      throw SocketException('Invalid live stream credentials');
+    }
+    return LiveKitCredentials(url: url, token: token);
   }
 
   Future<Map<String, dynamic>> _emitWithAck(
@@ -210,4 +179,11 @@ class SocketException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class LiveKitCredentials {
+  const LiveKitCredentials({required this.url, required this.token});
+
+  final String url;
+  final String token;
 }

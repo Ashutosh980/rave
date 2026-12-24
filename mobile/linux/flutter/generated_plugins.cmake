@@ -3,9 +3,11 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  media_kit_video
+  flutter_webrtc
+  livekit_client
   url_launcher_linux
   volume_controller
+  media_kit_video
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
