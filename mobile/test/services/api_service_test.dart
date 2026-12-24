@@ -23,6 +23,7 @@ void main() {
           jsonEncode({
             'roomId': 'ABCD1234',
             'hostId': 'h1',
+            'hostToken': 'secret-host-token',
             'hostUsername': 'Ashu',
             'createdAt': 1,
           }),
@@ -38,6 +39,7 @@ void main() {
       expect(jsonDecode(sent.body), {'username': 'Ashu'});
       expect(room.roomId, 'ABCD1234');
       expect(room.hostId, 'h1');
+      expect(room.hostToken, 'secret-host-token');
     });
 
     test('turns a server error into an ApiException with its message', () async {
@@ -85,7 +87,7 @@ void main() {
     });
   });
 
-  test('uploadVideo sends a multipart upload through the injected client', () async {
+  test('uploadVideo sends the host token, through the injected client', () async {
     final dir = await Directory.systemTemp.createTemp('rave-upload-');
     final file = File('${dir.path}/clip.mp4')..writeAsBytesSync(List.filled(64, 1));
     addTearDown(() => dir.delete(recursive: true));
@@ -99,10 +101,12 @@ void main() {
       );
     });
 
-    final res = await api.uploadVideo('ABCD1234', file, participantId: 'h1');
+    final res = await api.uploadVideo('ABCD1234', file, participantToken: 'secret-host-token');
 
     expect(sent.url.path, '/api/rooms/ABCD1234/video');
-    expect(sent.headers['X-Participant-Id'], 'h1');
+    expect(sent.headers['X-Participant-Token'], 'secret-host-token');
+    // The public participant ID is no longer proof of being host.
+    expect(sent.headers.containsKey('X-Participant-Id'), isFalse);
     expect(sent.headers['content-type'], startsWith('multipart/form-data'));
     expect(sent.body, contains('name="video"; filename="clip.mp4"'));
     expect(res.videoVersion, 7);
