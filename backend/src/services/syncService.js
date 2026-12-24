@@ -1,5 +1,4 @@
-const { getRoom, rooms } = require('./roomService');
-const { saveRoomsToDisk } = require('./roomPersistence');
+const { getRoom, persist } = require('./roomService');
 
 /**
  * Computes authoritative playback position accounting for elapsed time while playing.
@@ -50,7 +49,7 @@ function applySyncEvent(roomId, eventType, payload) {
 
   state.updatedAt = now;
 
-  saveRoomsToDisk(rooms);
+  persist();
 
   return {
     playbackState: { ...state },

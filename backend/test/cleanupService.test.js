@@ -63,6 +63,8 @@ describe('cleanupService', () => {
       orphan: 'ZZZZ9999.mp4',
       upload: '0123456789abcdef0123456789abcdef', // multer temp file
       keep: '.gitkeep',
+      roomsFile: 'rooms.json', // room state lives in this folder on Railway
+      roomsTmp: 'rooms.json.tmp',
     };
     for (const name of Object.values(files)) fs.writeFileSync(path.join(dir, name), 'x');
 
@@ -71,7 +73,7 @@ describe('cleanupService', () => {
     assert.deepEqual(deleted, [files.orphan, files.replaced].sort());
     assert.deepEqual(
       fs.readdirSync(dir).sort(),
-      [files.keep, files.upload, files.live].sort(),
+      [files.keep, files.upload, files.live, files.roomsFile, files.roomsTmp].sort(),
     );
   });
 });
