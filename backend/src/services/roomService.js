@@ -6,6 +6,13 @@ const { loadRoomsFromDisk, saveRoomsToDisk } = require('./roomPersistence');
 /** @type {Map<string, import('../models/room').Room>} */
 const rooms = loadRoomsFromDisk();
 
+// After a restart no sockets are connected: clear stale socket IDs and start
+// every room's idle clock now, so it gets a full grace period to be rejoined.
+for (const room of rooms.values()) {
+  for (const p of room.participants.values()) p.socketId = null;
+  room.emptySince = Date.now();
+}
+
 function normalizeRoomId(roomId) {
   return roomId?.trim().toUpperCase();
 }
@@ -16,6 +23,15 @@ function persist() {
 
 function countConnected(room) {
   return Array.from(room.participants.values()).filter((p) => p.socketId).length;
+}
+
+/** Starts the idle clock if nobody is connected (keeps an earlier start). */
+function updateEmptySince(room) {
+  if (countConnected(room) > 0) {
+    room.emptySince = null;
+  } else if (!room.emptySince) {
+    room.emptySince = Date.now();
+  }
 }
 
 /**
@@ -44,6 +60,8 @@ function createRoom(hostUsername) {
     playbackState: createDefaultPlaybackState(),
     chatMessages: [],
     createdAt: Date.now(),
+    // Nobody is connected until the host's socket joins.
+    emptySince: Date.now(),
     liveStream: { active: false, source: null },
   };
 
@@ -122,6 +140,7 @@ function leaveRoom(roomId, participantId) {
     }
   }
 
+  updateEmptySince(room);
   persist();
   return { room, participant, roomDeleted: false, hostChanged };
 }
@@ -136,6 +155,7 @@ function markParticipantOffline(roomId, participantId) {
   if (!participant) return null;
 
   participant.socketId = null;
+  updateEmptySince(room);
   persist();
   return { room, participant };
 }
@@ -148,6 +168,7 @@ function bindSocket(roomId, participantId, socketId) {
   const participant = room.participants.get(participantId);
   if (!participant) return null;
   participant.socketId = socketId;
+  room.emptySince = null;
   persist();
   return participant;
 }
@@ -197,6 +218,24 @@ function setLiveStream(roomId, active, source = null) {
   room.liveStream = { active, source: active ? source : null };
   persist();
   return room.liveStream;
+}
+
+/**
+ * Deletes rooms nobody has been connected to for at least ttlMs.
+ * @returns {string[]} IDs of the deleted rooms
+ */
+function deleteIdleRooms(ttlMs, now = Date.now()) {
+  const deleted = [];
+  for (const [id, room] of rooms) {
+    if (countConnected(room) > 0) continue;
+    const idleSince = room.emptySince ?? room.createdAt;
+    if (now - idleSince >= ttlMs) {
+      rooms.delete(id);
+      deleted.push(id);
+    }
+  }
+  if (deleted.length > 0) persist();
+  return deleted;
 }
 
 function getLiveStream(room) {
@@ -255,4 +294,5 @@ module.exports = {
   normalizeRoomId,
   setLiveStream,
   getLiveStream,
+  deleteIdleRooms,
 };
