@@ -1,4 +1,4 @@
-const { generateRoomId, generateId } = require('../utils/idGenerator');
+const { generateRoomId, generateId, generateToken, tokensMatch } = require('../utils/idGenerator');
 const { createDefaultPlaybackState } = require('../models/room');
 const { MAX_CHAT_MESSAGES } = require('../config');
 const { loadRoomsFromDisk, saveRoomsToDisk } = require('./roomPersistence');
@@ -21,7 +21,7 @@ function countConnected(room) {
 /**
  * Creates a new room with the given host username.
  * @param {string} hostUsername
- * @returns {{ room: import('../models/room').Room, hostId: string }}
+ * @returns {{ room: import('../models/room').Room, hostId: string, hostToken: string }}
  */
 function createRoom(hostUsername) {
   const roomId = generateRoomId();
@@ -30,6 +30,7 @@ function createRoom(hostUsername) {
   const hostParticipant = {
     id: hostId,
     username: hostUsername.trim(),
+    token: generateToken(),
     socketId: null,
     joinedAt: Date.now(),
   };
@@ -49,7 +50,7 @@ function createRoom(hostUsername) {
 
   rooms.set(roomId, room);
   persist();
-  return { room, hostId };
+  return { room, hostId, hostToken: hostParticipant.token };
 }
 
 /** @param {string} roomId */
@@ -62,9 +63,10 @@ function getRoom(roomId) {
  * @param {string} roomId
  * @param {string} username
  * @param {string} [existingParticipantId]
+ * @param {string} [participantToken] Required to resume as existingParticipantId.
  * @returns {{ room, participant, isReconnect } | { error, message }}
  */
-function joinRoom(roomId, username, existingParticipantId) {
+function joinRoom(roomId, username, existingParticipantId, participantToken) {
   const id = normalizeRoomId(roomId);
   const room = rooms.get(id);
   if (!room) {
@@ -73,6 +75,14 @@ function joinRoom(roomId, username, existingParticipantId) {
 
   if (existingParticipantId && room.participants.has(existingParticipantId)) {
     const participant = room.participants.get(existingParticipantId);
+
+    if (!participant.token) {
+      // Saved before tokens existed: issue one so the owner can resume.
+      participant.token = generateToken();
+    } else if (!tokensMatch(participantToken, participant.token)) {
+      return { error: 'INVALID_TOKEN', message: 'Cannot resume this participant session' };
+    }
+
     participant.username = username.trim();
     participant.joinedAt = Date.now();
     persist();
@@ -82,6 +92,7 @@ function joinRoom(roomId, username, existingParticipantId) {
   const participant = {
     id: generateId(),
     username: username.trim(),
+    token: generateToken(),
     socketId: null,
     joinedAt: Date.now(),
   };
@@ -199,6 +210,12 @@ function setLiveStream(roomId, active, source = null) {
   return room.liveStream;
 }
 
+/** True if token belongs to the room's current host. */
+function isHostToken(room, token) {
+  const host = room.participants.get(room.hostId);
+  return Boolean(host) && tokensMatch(token, host.token);
+}
+
 function getLiveStream(room) {
   return room.liveStream ?? { active: false, source: null };
 }
@@ -255,4 +272,5 @@ module.exports = {
   normalizeRoomId,
   setLiveStream,
   getLiveStream,
+  isHostToken,
 };

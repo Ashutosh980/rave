@@ -35,7 +35,7 @@ cd mobile && flutter run --dart-define=API_BASE_URL=http://YOUR_LAN_IP:3000
 
 ### 5. Upload authorization
 - [ ] Non-host cannot upload via app UI (no upload button)
-- [ ] `curl -X POST .../video -F video=@file.mp4` without `X-Participant-Id` returns 403
+- [ ] `curl -X POST .../video -F video=@file.mp4` without the host's `X-Participant-Token` returns 403 (a viewer's token or the host's public `hostId` must also return 403)
 
 ### 6. Reconnect
 - [ ] Toggle airplane mode on Device B briefly

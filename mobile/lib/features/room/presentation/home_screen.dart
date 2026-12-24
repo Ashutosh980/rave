@@ -71,6 +71,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             roomId: response.roomId,
             username: username,
             participantId: response.hostId,
+            participantToken: response.hostToken,
           ),
         ),
       );

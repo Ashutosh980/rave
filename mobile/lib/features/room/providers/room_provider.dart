@@ -16,6 +16,7 @@ class RoomSessionState {
   const RoomSessionState({
     this.roomState,
     this.participantId,
+    this.participantToken,
     this.username,
     this.isConnecting = false,
     this.isUploading = false,
@@ -25,6 +26,9 @@ class RoomSessionState {
 
   final RoomState? roomState;
   final String? participantId;
+
+  /// Secret credential for resuming this participant; never shown or shared.
+  final String? participantToken;
   final String? username;
   final bool isConnecting;
   final bool isUploading;
@@ -36,6 +40,7 @@ class RoomSessionState {
   RoomSessionState copyWith({
     RoomState? roomState,
     String? participantId,
+    String? participantToken,
     String? username,
     bool? isConnecting,
     bool? isUploading,
@@ -46,6 +51,7 @@ class RoomSessionState {
     return RoomSessionState(
       roomState: roomState ?? this.roomState,
       participantId: participantId ?? this.participantId,
+      participantToken: participantToken ?? this.participantToken,
       username: username ?? this.username,
       isConnecting: isConnecting ?? this.isConnecting,
       isUploading: isUploading ?? this.isUploading,
@@ -71,6 +77,7 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
     required String roomId,
     required String username,
     String? participantId,
+    String? participantToken,
   }) async {
     state = state.copyWith(
       isConnecting: true,
@@ -87,12 +94,14 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
         roomId: roomId,
         username: username,
         participantId: participantId,
+        participantToken: participantToken,
       );
 
       final roomStateJson = ack['roomState'] as Map<String, dynamic>?;
       final pid = ack['participantId'] as String?;
+      final token = ack['participantToken'] as String?;
 
-      if (roomStateJson == null || pid == null) {
+      if (roomStateJson == null || pid == null || token == null) {
         throw SocketException('Failed to join room');
       }
 
@@ -101,6 +110,7 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
       state = state.copyWith(
         roomState: roomState,
         participantId: pid,
+        participantToken: token,
         messages: roomState.chatMessages,
         isConnecting: false,
         clearError: true,
@@ -125,15 +135,15 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
       // Verify room still exists on server before large upload
       await _api.getRoom(roomId);
 
-      final participantId = state.participantId;
-      if (participantId == null) {
+      final participantToken = state.participantToken;
+      if (participantToken == null) {
         throw StateError('Not connected to room');
       }
 
       final upload = await _api.uploadVideo(
         roomId,
         file,
-        participantId: participantId,
+        participantToken: participantToken,
       );
       final resolved = _api.resolveVideoUrl(upload.videoUrl);
 
@@ -211,7 +221,12 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
     final roomId = state.roomState?.roomId;
     final username = state.username;
     final participantId = state.participantId;
-    if (!_hasJoinedOnce || roomId == null || username == null || participantId == null) {
+    final participantToken = state.participantToken;
+    if (!_hasJoinedOnce ||
+        roomId == null ||
+        username == null ||
+        participantId == null ||
+        participantToken == null) {
       return;
     }
 
@@ -220,6 +235,7 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
         roomId: roomId,
         username: username,
         participantId: participantId,
+        participantToken: participantToken,
       );
 
       final roomStateJson = ack['roomState'] as Map<String, dynamic>?;
@@ -230,6 +246,7 @@ class RoomSessionNotifier extends StateNotifier<RoomSessionState> {
       state = state.copyWith(
         roomState: roomState,
         participantId: ack['participantId'] as String? ?? participantId,
+        participantToken: ack['participantToken'] as String? ?? participantToken,
         messages: roomState.chatMessages,
         clearError: true,
       );

@@ -1,6 +1,7 @@
 /** @typedef {Object} Participant
  * @property {string} id
  * @property {string} username
+ * @property {string} token  Secret credential; sent only to its owner
  * @property {string|null} socketId
  * @property {number} joinedAt
  */
