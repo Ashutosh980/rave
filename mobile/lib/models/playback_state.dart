@@ -1,3 +1,5 @@
+import '../core/utils/server_clock.dart';
+
 class PlaybackState {
   const PlaybackState({
     required this.isPlaying,
@@ -30,8 +32,9 @@ class PlaybackState {
   }
 
   /// Computes server-authoritative position including elapsed play time.
+  /// [updatedAt] is in server time, so "now" is the skew-corrected server clock.
   double authoritativeTime([int? nowMs]) {
-    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final now = nowMs ?? ServerClock.instance.now();
     if (!isPlaying) return currentTime;
     final elapsedSec = (now - updatedAt) / 1000;
     return currentTime + elapsedSec * playbackRate;

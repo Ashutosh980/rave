@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../core/constants/socket_events.dart';
+import '../core/utils/server_clock.dart';
 
 typedef SocketCallback = void Function(dynamic data);
 
@@ -29,7 +30,23 @@ class SocketService {
           .build(),
     );
 
+    // Re-measure clock offset on every (re)connect.
+    _socket!.onConnect((_) => ServerClock.instance.sync(_timeSyncRequest));
+
     _socket!.connect();
+  }
+
+  Future<int?> _timeSyncRequest() {
+    final socket = _socket;
+    if (socket == null || !socket.connected) return Future.value(null);
+    final completer = Completer<int?>();
+    socket.emitWithAck(SocketEvents.timeSync, {}, ack: (response) {
+      if (completer.isCompleted) return;
+      final map = response is Map ? response : null;
+      completer.complete((map?['serverTime'] as num?)?.toInt());
+    });
+    return completer.future
+        .timeout(const Duration(seconds: 3), onTimeout: () => null);
   }
 
   void disconnect() {
