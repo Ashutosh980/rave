@@ -41,6 +41,8 @@ Environment variables (optional):
 | `PORT` | `3000` | Server port |
 | `HOST` | `0.0.0.0` | Bind address |
 | `MAX_VIDEO_SIZE_MB` | `2048` | Upload limit |
+| `ROOM_IDLE_TTL_MINUTES` | `60` | Delete a room, and its video, after nobody has been connected for this long |
+| `ROOM_CLEANUP_INTERVAL_MINUTES` | `5` | How often to check for idle rooms |
 
 ## Setup — Flutter
 
