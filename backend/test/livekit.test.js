@@ -108,9 +108,11 @@ describe('get_livekit_token and live_stream_start', () => {
   });
 
   it('gives the host a publishing token and a viewer a watch-only one', async () => {
-    const { room, hostId } = createRoom('Host');
+    const { room, hostId, hostToken } = createRoom('Host');
     const host = connect(io);
-    await ack(host, 'join_room', { roomId: room.id, username: 'Host', participantId: hostId });
+    await ack(host, 'join_room', {
+      roomId: room.id, username: 'Host', participantId: hostId, participantToken: hostToken,
+    });
     const viewer = connect(io);
     await ack(viewer, 'join_room', { roomId: room.id, username: 'Viewer' });
 
@@ -125,9 +127,11 @@ describe('get_livekit_token and live_stream_start', () => {
   });
 
   it('marks the room live and tells everyone when the host starts', async () => {
-    const { room, hostId } = createRoom('Host');
+    const { room, hostId, hostToken } = createRoom('Host');
     const host = connect(io);
-    await ack(host, 'join_room', { roomId: room.id, username: 'Host', participantId: hostId });
+    await ack(host, 'join_room', {
+      roomId: room.id, username: 'Host', participantId: hostId, participantToken: hostToken,
+    });
 
     broadcasts.length = 0;
     host.call('live_stream_start', { source: 'screen' });

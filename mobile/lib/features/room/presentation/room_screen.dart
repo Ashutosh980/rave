@@ -19,11 +19,13 @@ class RoomScreen extends ConsumerStatefulWidget {
     required this.roomId,
     required this.username,
     this.participantId,
+    this.participantToken,
   });
 
   final String roomId;
   final String username;
   final String? participantId;
+  final String? participantToken;
 
   @override
   ConsumerState<RoomScreen> createState() => _RoomScreenState();
@@ -44,6 +46,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> {
             roomId: widget.roomId,
             username: widget.username,
             participantId: widget.participantId,
+            participantToken: widget.participantToken,
           );
     } catch (e) {
       if (mounted) {

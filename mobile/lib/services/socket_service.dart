@@ -83,11 +83,13 @@ class SocketService {
     required String roomId,
     required String username,
     String? participantId,
+    String? participantToken,
   }) async {
     return _emitWithAck(SocketEvents.joinRoom, {
       'roomId': roomId,
       'username': username,
       'participantId': ?participantId,
+      'participantToken': ?participantToken,
     });
   }
 

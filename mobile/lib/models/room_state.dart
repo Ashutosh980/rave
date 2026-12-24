@@ -117,12 +117,16 @@ class CreateRoomResponse {
   const CreateRoomResponse({
     required this.roomId,
     required this.hostId,
+    required this.hostToken,
     required this.hostUsername,
     required this.createdAt,
   });
 
   final String roomId;
   final String hostId;
+
+  /// Secret credential for the host; keep private.
+  final String hostToken;
   final String hostUsername;
   final int createdAt;
 
@@ -130,6 +134,7 @@ class CreateRoomResponse {
     return CreateRoomResponse(
       roomId: json['roomId'] as String,
       hostId: json['hostId'] as String,
+      hostToken: json['hostToken'] as String,
       hostUsername: json['hostUsername'] as String,
       createdAt: json['createdAt'] as int,
     );
