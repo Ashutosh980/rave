@@ -135,7 +135,7 @@ ChatMessage {
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| Persistence | In-memory | Fast MVP; rooms lost on restart |
+| Persistence | In-memory, saved to `rooms.json` | Changes are batched (1s) and written atomically; flushed on SIGTERM. Survives restarts if the file is on a persistent volume |
 | Sync authority | Host-only | Simple, matches UX |
 | Drift correction | Client-side 500ms threshold | Reduces server load |
 | Video format | Original file + Range | No transcoding in Phase 1 |
