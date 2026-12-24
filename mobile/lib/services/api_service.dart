@@ -72,13 +72,13 @@ class ApiService {
   Future<UploadVideoResponse> uploadVideo(
     String roomId,
     File videoFile, {
-    required String participantId,
+    required String participantToken,
   }) async {
     final request = http.MultipartRequest(
       'POST',
       _uri('/api/rooms/$roomId/video'),
     );
-    request.headers['X-Participant-Id'] = participantId;
+    request.headers['X-Participant-Token'] = participantToken;
     request.files.add(
       await http.MultipartFile.fromPath('video', videoFile.path),
     );

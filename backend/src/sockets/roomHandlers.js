@@ -20,7 +20,7 @@ function getSocketContext(socket) {
 
 function registerSocketHandlers(io, socket) {
   socket.on('join_room', (payload, ack) => {
-    const { roomId: rawRoomId, username, participantId } = payload || {};
+    const { roomId: rawRoomId, username, participantId, participantToken } = payload || {};
     const reject = (message) => {
       const err = { code: 'VALIDATION_ERROR', message };
       socket.emit('error', err);
@@ -42,7 +42,7 @@ function registerSocketHandlers(io, socket) {
       return;
     }
 
-    const result = joinRoom(roomId, username, participantId);
+    const result = joinRoom(roomId, username, participantId, participantToken);
     if (result.error) {
       socket.emit('error', { code: result.error, message: result.message });
       if (typeof ack === 'function') ack({ ok: false, code: result.error, message: result.message });
@@ -85,7 +85,8 @@ function registerSocketHandlers(io, socket) {
     }
 
     if (typeof ack === 'function') {
-      ack({ ok: true, participantId: participant.id, roomState });
+      // The token goes only to this socket, never to the room.
+      ack({ ok: true, participantId: participant.id, participantToken: participant.token, roomState });
     }
   });
 

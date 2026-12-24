@@ -67,7 +67,7 @@ Private watch-party platform: host creates a room, uploads a video, controls pla
 
 | Method | Path | Body | Response |
 |--------|------|------|----------|
-| POST | `/api/rooms` | `{ username }` | `{ roomId, hostId, createdAt }` |
+| POST | `/api/rooms` | `{ username }` | `{ roomId, hostId, hostToken, createdAt }` |
 | GET | `/api/rooms/:id` | — | `{ roomId, hostId, participantCount, hasVideo, playbackState }` |
 | POST | `/api/rooms/:id/video` | multipart `video` | `{ filename, size }` |
 | GET | `/api/videos/:roomId` | Header: `Range` | `206` partial content or `200` full |
@@ -77,7 +77,7 @@ Private watch-party platform: host creates a room, uploads a video, controls pla
 **Client → Server**
 | Event | Payload | Who |
 |-------|---------|-----|
-| `join_room` | `{ roomId, username, participantId? }` | all |
+| `join_room` | `{ roomId, username, participantId?, participantToken? }` — ack returns `{ participantId, participantToken, roomState }` | all |
 | `leave_room` | `{ roomId }` | all |
 | `sync_play` | `{ time, rate? }` | host |
 | `sync_pause` | `{ time }` | host |
@@ -148,3 +148,11 @@ ChatMessage {
 3. Backend: Socket.IO handlers (join, sync, chat)
 4. Flutter: scaffold, models, services
 5. Flutter: room UI → player → chat
+
+## Participant tokens
+
+`participantId` is public: it appears in `room_state` and in participant events. Each participant also has a secret `participantToken`, which goes only to its owner (as `hostToken` in the create-room response, and in the `join_room` ack). It is never included in room state or broadcasts.
+
+- Resuming as an existing `participantId` in `join_room` requires its `participantToken`; otherwise the server replies `INVALID_TOKEN`.
+- `POST /api/rooms/:id/video` requires the host's token in the `X-Participant-Token` header.
+- Playback controls and live streaming are checked against the identity the socket joined with, so they are covered by the token check at join.

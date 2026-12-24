@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { MAX_VIDEO_SIZE_MB, VIDEO_STORAGE_DIR } = require('../config');
-const { getRoom } = require('../services/roomService');
+const { getRoom, isHostToken } = require('../services/roomService');
 const {
   saveVideo,
   getVideoPath,
@@ -53,8 +53,8 @@ function uploadVideoHandler(req, res) {
     return res.status(404).json({ error: 'ROOM_NOT_FOUND', message: 'Room not found' });
   }
 
-  const participantId = req.headers['x-participant-id'];
-  if (!participantId || participantId !== room.hostId) {
+  const token = req.headers['x-participant-token'];
+  if (!isHostToken(room, token)) {
     if (req.file) fs.unlinkSync(req.file.path);
     return res.status(403).json({
       error: 'NOT_HOST',

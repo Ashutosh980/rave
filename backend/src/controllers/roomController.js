@@ -14,10 +14,11 @@ function createRoomHandler(req, res) {
     });
   }
 
-  const { room, hostId } = createRoom(username);
+  const { room, hostId, hostToken } = createRoom(username);
   return res.status(201).json({
     roomId: room.id,
     hostId,
+    hostToken,
     hostUsername: room.hostUsername,
     createdAt: room.createdAt,
   });
