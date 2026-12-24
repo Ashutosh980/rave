@@ -64,7 +64,7 @@ class ApiService {
       await http.MultipartFile.fromPath('video', videoFile.path),
     );
 
-    final streamed = await request.send();
+    final streamed = await _client.send(request);
     final response = await http.Response.fromStream(streamed);
 
     if (response.statusCode == 201) {
