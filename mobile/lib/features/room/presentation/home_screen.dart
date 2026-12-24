@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/providers/server_config_provider.dart';
 import '../providers/room_provider.dart';
 import 'room_screen.dart';
@@ -156,6 +157,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SizedBox(height: 16),
               TextField(
                 controller: _usernameController,
+                maxLength: AppConfig.maxUsernameLength,
                 decoration: const InputDecoration(
                   labelText: 'Username',
                   hintText: 'Your display name',
