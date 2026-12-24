@@ -3,6 +3,24 @@ const path = require('path');
 const { VIDEO_STORAGE_DIR } = require('../config');
 const { getRoom, setRoomVideo } = require('./roomService');
 
+/**
+ * Content types for the formats the upload filter accepts. Players use this
+ * header to pick a demuxer, so a wrong value can stop playback outright.
+ */
+const VIDEO_CONTENT_TYPES = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.mov': 'video/quicktime',
+  '.avi': 'video/x-msvideo',
+};
+
+/** @param {string} filename */
+function getVideoContentType(filename) {
+  return VIDEO_CONTENT_TYPES[path.extname(filename).toLowerCase()]
+    || 'application/octet-stream';
+}
+
 function ensureStorageDir() {
   if (!fs.existsSync(VIDEO_STORAGE_DIR)) {
     fs.mkdirSync(VIDEO_STORAGE_DIR, { recursive: true });
@@ -49,4 +67,6 @@ module.exports = {
   saveVideo,
   getVideoPath,
   getVideoStats,
+  getVideoContentType,
+  VIDEO_CONTENT_TYPES,
 };
