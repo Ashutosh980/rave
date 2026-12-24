@@ -46,9 +46,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     await ref.read(serverConfigProvider.notifier).setServerUrl(url);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Server URL saved')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Server URL saved')));
     }
   }
 
@@ -63,7 +63,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final response = await ref.read(roomSessionProvider.notifier).createRoom(username);
+      final response = await ref
+          .read(roomSessionProvider.notifier)
+          .createRoom(username);
       if (!mounted) return;
 
       await Navigator.of(context).push(
@@ -107,9 +109,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -119,77 +121,91 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Rave')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Watch together',
-                style: Theme.of(context).textTheme.headlineMedium,
+        // Scrolls when the keyboard leaves too little height; otherwise the
+        // Spacer still pushes the buttons to the bottom of the screen.
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(
+                  0,
+                  double.infinity,
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Works on any network — share the APK and room ID with friends.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.white70,
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Watch together',
+                      style: Theme.of(context).textTheme.headlineMedium,
                     ),
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _serverUrlController,
-                decoration: InputDecoration(
-                  labelText: 'Server URL',
-                  hintText: serverConfig.maybeWhen(
-                    data: (url) => url,
-                    orElse: () => 'https://your-server.com',
-                  ),
-                  helperText: 'Same for everyone using the app',
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.save),
-                    onPressed: _saveServerUrl,
-                    tooltip: 'Save server URL',
-                  ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Works on any network — share the APK and room ID with friends.',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _serverUrlController,
+                      decoration: InputDecoration(
+                        labelText: 'Server URL',
+                        hintText: serverConfig.maybeWhen(
+                          data: (url) => url,
+                          orElse: () => 'https://your-server.com',
+                        ),
+                        helperText: 'Same for everyone using the app',
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.save),
+                          onPressed: _saveServerUrl,
+                          tooltip: 'Save server URL',
+                        ),
+                      ),
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _usernameController,
+                      maxLength: AppConfig.maxUsernameLength,
+                      decoration: const InputDecoration(
+                        labelText: 'Username',
+                        hintText: 'Your display name',
+                      ),
+                      textInputAction: TextInputAction.next,
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _roomIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'Room ID (to join)',
+                        hintText: 'e.g. A1B2C3D4',
+                      ),
+                      textCapitalization: TextCapitalization.characters,
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: _isLoading ? null : _createRoom,
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Create Room'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _isLoading ? null : _joinRoom,
+                      child: const Text('Join Room'),
+                    ),
+                  ],
                 ),
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.next,
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _usernameController,
-                maxLength: AppConfig.maxUsernameLength,
-                decoration: const InputDecoration(
-                  labelText: 'Username',
-                  hintText: 'Your display name',
-                ),
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _roomIdController,
-                decoration: const InputDecoration(
-                  labelText: 'Room ID (to join)',
-                  hintText: 'e.g. A1B2C3D4',
-                ),
-                textCapitalization: TextCapitalization.characters,
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: _isLoading ? null : _createRoom,
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Create Room'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _isLoading ? null : _joinRoom,
-                child: const Text('Join Room'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

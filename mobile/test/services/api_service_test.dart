@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -60,6 +62,30 @@ void main() {
         throwsA(isA<ApiException>()
             .having((e) => e.message, 'message', 'Request failed')
             .having((e) => e.statusCode, 'statusCode', 502)),
+      );
+    });
+  });
+
+  group('network failures', () {
+    test('gives up after the timeout instead of waiting forever', () {
+      fakeAsync((async) {
+        final api = serviceReplying((_) => Completer<http.Response>().future);
+        Object? error;
+        api.createRoom('Ashu').catchError((Object e) {
+          error = e;
+          return Future<Never>.error(e);
+        }).ignore();
+        async.elapse(ApiService.requestTimeout + const Duration(seconds: 1));
+        expect(error, isA<ApiException>()
+            .having((e) => e.message, 'message', contains('not responding')));
+      });
+    });
+
+    test('explains when the server cannot be reached', () async {
+      final api = serviceReplying((_) async => throw http.ClientException('Failed host lookup'));
+      await expectLater(
+        api.getRoom('ABCD1234'),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', contains("Can't reach"))),
       );
     });
   });
