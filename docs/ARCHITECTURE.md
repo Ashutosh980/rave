@@ -35,7 +35,7 @@ Private watch-party platform: host creates a room, uploads a video, controls pla
                                                   │   └────────────────────┘ │
                                                   └──────────────────────────┘
 
-  Phase 2 (TODO): WebRTC camera streams, HLS via FFmpeg, S3, Redis pub/sub
+  Phase 2 (TODO): HLS via FFmpeg, S3, Redis pub/sub
 ```
 
 ## Data Flow

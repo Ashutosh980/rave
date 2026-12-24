@@ -5,7 +5,7 @@ const { ensureStorageDir } = require('./services/videoService');
 const { startRoomCleanup } = require('./services/cleanupService');
 const { flushRooms } = require('./services/roomService');
 const { startPruning } = require('./middleware/rateLimit');
-const { describeIceConfig } = require('./services/iceService');
+const { describeLiveKitConfig } = require('./services/livekitService');
 const { PORT, HOST } = require('./config');
 
 ensureStorageDir();
@@ -19,7 +19,7 @@ startPruning();
 server.listen(PORT, HOST, () => {
   console.log(`Rave backend listening on http://${HOST}:${PORT}`);
   console.log(`Health: http://localhost:${PORT}/health`);
-  console.log(describeIceConfig());
+  console.log(describeLiveKitConfig());
 });
 
 // Railway (and Docker) send SIGTERM before stopping the container on deploy.

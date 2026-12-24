@@ -9,7 +9,7 @@ class SocketEvents {
   static const hostChanged = 'host_changed';
 
   static const timeSync = 'time_sync';
-  static const getIceServers = 'get_ice_servers';
+  static const getLiveKitToken = 'get_livekit_token';
 
   static const syncPlay = 'sync_play';
   static const syncPause = 'sync_pause';
@@ -26,7 +26,4 @@ class SocketEvents {
   static const liveStreamStop = 'live_stream_stop';
   static const liveStreamAvailable = 'live_stream_available';
   static const liveStreamEnded = 'live_stream_ended';
-  static const webrtcOffer = 'webrtc_offer';
-  static const webrtcAnswer = 'webrtc_answer';
-  static const webrtcIceCandidate = 'webrtc_ice_candidate';
 }

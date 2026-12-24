@@ -1,115 +1,99 @@
-# Phase 2: Live Video Stream Design
+# Live streaming
 
-This document outlines the planned architecture for **live camera / screen-share streaming** (video only, no audio) in Rave.
+The host of a room can broadcast their camera or screen (video only, no audio) to everyone in the room. Video goes through **LiveKit**, a media server: the host sends their video once, and LiveKit forwards it to every viewer. The host's upload speed therefore doesn't limit how many people can watch.
 
-## Goals
+The Rave backend never touches the video. It tracks whether the host is live, and gives each participant a LiveKit token: the host's token allows publishing, everyone else's only allows watching.
 
-- Host can broadcast a live video feed (camera or screen) to all room participants
-- Coexist with the existing file-upload + HTTP sync watch-party flow
-- No voice/audio call features
+## Setup (LiveKit Cloud)
 
-## Recommended stack
+Live streaming is off until these three variables are set on the Railway service.
 
-| Layer | Technology | Rationale |
-|-------|------------|-----------|
-| Signaling | Existing **Socket.IO** server | Already used for room/sync/chat; add `webrtc_offer`, `webrtc_answer`, `webrtc_ice_candidate` |
-| Media (Flutter) | **flutter_webrtc** | Mature Flutter WebRTC bindings; supports camera + screen capture on Android |
-| Media (future web) | **browser RTCPeerConnection** | Same signaling events from a web client |
-| Multi-viewer scale | **mediasoup** or **LiveKit** SFU | Required if >2–3 viewers; 1:1 mesh is fine for MVP prototype |
+1. Create a free project at [cloud.livekit.io](https://cloud.livekit.io).
+2. In the project's **Settings → Keys**, create an API key.
+3. Set on the Railway service:
 
-## Signaling flow
+| Variable | Example | Notes |
+|----------|---------|-------|
+| `LIVEKIT_URL` | `wss://rave-abc123.livekit.cloud` | The project URL shown in the LiveKit dashboard |
+| `LIVEKIT_API_KEY` | `APIxxxxxxxx` | |
+| `LIVEKIT_API_SECRET` | | Keep secret: anyone with it can create tokens for your project |
+
+Then redeploy. The startup log shows `LiveKit: wss://...` when configured, or `LiveKit: not configured ... live streaming disabled` when not. It never prints the key or secret.
+
+LiveKit Cloud includes TURN relays, so viewers on strict mobile or office networks can watch without any extra setup.
+
+**Self-hosting instead:** run the open-source [LiveKit server](https://docs.livekit.io/home/self-hosting/deployment/) on a VPS with UDP ports open (Railway can't host it), and set the same three variables to its URL and keys. Nothing else changes.
+
+## How it works
 
 ```mermaid
 sequenceDiagram
-  participant Host as HostClient
-  participant Server as SocketIO
-  participant Viewer as ViewerClient
+  participant Host as Host app
+  participant Rave as Rave server
+  participant LK as LiveKit
+  participant Viewer as Viewer app
 
-  Host->>Server: live_stream_start roomId
-  Server->>Viewer: live_stream_available hostId
+  Host->>Rave: get_livekit_token
+  Rave-->>Host: { url, token } (may publish)
+  Host->>LK: connect, publish camera/screen
+  Host->>Rave: live_stream_start { source }
+  Rave->>Viewer: live_stream_available { hostId, source }
+  Viewer->>Rave: get_livekit_token
+  Rave-->>Viewer: { url, token } (watch only)
+  Viewer->>LK: connect, subscribe
+  LK-->>Viewer: host's video
 
-  Viewer->>Server: webrtc_offer to hostId
-  Server->>Host: webrtc_offer from viewerId
-  Host->>Server: webrtc_answer to viewerId
-  Server->>Viewer: webrtc_answer from hostId
-
-  Host->>Server: webrtc_ice_candidate to viewerId
-  Server->>Viewer: webrtc_ice_candidate from hostId
-  Viewer->>Server: webrtc_ice_candidate to hostId
-  Server->>Host: webrtc_ice_candidate from viewerId
-
-  Note over Host,Viewer: P2P video track flows directly
-
-  Host->>Server: live_stream_stop
-  Server->>Viewer: live_stream_ended
+  Host->>Rave: live_stream_stop
+  Rave->>Viewer: live_stream_ended
+  Host->>LK: disconnect
+  Viewer->>LK: disconnect
 ```
 
-## Backend events
+Each Rave room maps to one LiveKit room, named `rave-<roomId>`. Someone who joins a Rave room while the host is live sees `liveStream.active` in `room_state` and connects straight away.
+
+## Socket events
 
 Implemented in [`backend/src/sockets/webrtcHandlers.js`](../backend/src/sockets/webrtcHandlers.js):
 
 | Event | Direction | Payload |
 |-------|-----------|---------|
+| `get_livekit_token` | client → server (ack) | — → `{ ok, url, token, roomName }` |
 | `live_stream_start` | client → server | `{ source: 'camera' \| 'screen' }` |
 | `live_stream_stop` | client → server | — |
 | `live_stream_available` | server → room | `{ hostId, source }` |
 | `live_stream_ended` | server → room | `{ hostId }` |
-| `webrtc_offer` | bidirectional via server | `{ toParticipantId, sdp }` |
-| `webrtc_answer` | bidirectional via server | `{ toParticipantId, sdp }` |
-| `webrtc_ice_candidate` | bidirectional via server | `{ toParticipantId, candidate }` |
-| `get_ice_servers` | client → server (ack) | — → `{ ok, iceServers, ttlSeconds }` |
 
-Server validates: sender is room host for `live_stream_start` and `live_stream_stop`; all WebRTC events require both parties in the same room, and the recipient gets `fromParticipantId` instead of `toParticipantId`; `get_ice_servers` requires the sender to have joined a room.
+The server checks:
 
-## Flutter implementation outline
+- `get_livekit_token`: the sender has joined a room. Replies `LIVE_STREAM_UNAVAILABLE` if LiveKit isn't configured.
+- `live_stream_start` and `live_stream_stop`: the sender is the room's host. `live_stream_start` also refuses if LiveKit isn't configured.
 
-1. Add `flutter_webrtc` dependency (Android first; iOS needs entitlements)
-2. New feature module: `mobile/lib/features/live_stream/`
-   - `live_stream_provider.dart` — host capture + peer connections
-   - `live_stream_view.dart` — remote `RTCVideoView` overlay or replace file player
-3. Host UI: toggle "Live stream" in `RoomScreen` app bar (camera / screen picker)
-4. Viewers: auto-subscribe on `live_stream_available`; tear down on `live_stream_ended`
-5. **No audio**: `getUserMedia` / `getDisplayMedia` with `audio: false`
+## Tokens
 
-## MVP vs production
+Created in [`backend/src/services/livekitService.js`](../backend/src/services/livekitService.js):
 
-| Approach | Pros | Cons | When to use |
-|----------|------|------|-------------|
-| Mesh (host ↔ each viewer) | No extra infra | Host upload bandwidth scales with N | ≤3 viewers, prototype |
-| SFU (mediasoup/LiveKit) | Scales to many viewers | Extra service to deploy | Production |
+- **Identity:** the participant's Rave ID; **name:** their username.
+- **Host:** may publish, only from the camera or a screen share.
+- **Everyone else:** may watch, not publish anything (including data messages).
+- **Lifetime:** 15 minutes. LiveKit checks the token only when connecting and keeps the session going after that, so a short lifetime is enough and limits the harm if one leaks.
 
-## TURN (relay) servers
+When the host leaves and someone else becomes host, the stream ends; the new host gets publishing rights from their next token.
 
-Phones first try to connect directly, using STUN to discover their public address. On strict mobile, office or hotel networks that fails, and the video has to go through a TURN relay. Without TURN, those viewers see a black screen.
+## App
 
-Railway can't run a TURN server (it needs UDP ports Railway doesn't expose), so use a managed provider or a small VPS running coturn. The backend works with either; set these variables on the Railway service:
+In [`mobile/lib/features/live_stream/`](../mobile/lib/features/live_stream/), using the `livekit_client` package:
 
-| Variable | Example | Notes |
-|----------|---------|-------|
-| `TURN_URLS` | `turn:turn.example.com:3478,turns:turn.example.com:5349` | Comma-separated. Include a `turns:` (TLS, port 443 or 5349) URL to get through firewalls that block everything else |
-| `TURN_USERNAME` / `TURN_CREDENTIAL` | from your provider | Static credentials, e.g. Metered or Twilio |
-| `TURN_SECRET` | coturn's `static-auth-secret` | coturn with `use-auth-secret`: the backend creates credentials that expire after `TURN_TTL_SECONDS` (default 3600). Takes priority over static credentials |
-| `STUN_URLS` | `stun:stun.l.google.com:19302` | The default. Set it empty to turn STUN off |
+- `live_stream_provider.dart`: gets a token, connects, publishes (host) or subscribes (viewer), and cleans up on stop, on `live_stream_ended`, on host change and on leaving the room. Uses adaptive stream (viewers get a resolution that fits their screen) and dynacast (the host only sends qualities someone is watching).
+- `live_stream_view.dart`: shows the video with `VideoTrackRenderer` and a LIVE / WATCHING LIVE badge.
 
-With no `TURN_URLS`, only STUN is used, as before. The startup log says which mode is active, e.g. `TURN: 2 URL(s), shared-secret credentials`; it never prints secrets.
+**Screen sharing on Android** needs the system "start recording?" prompt and a foreground service (Android 10+). The app asks with `Helper.requestCapturePermission()` and runs the service with `flutter_background`; `AndroidManifest.xml` declares the `mediaProjection` service and permission. **On iOS**, sharing other apps' screens needs a broadcast extension, which isn't set up yet.
 
-**How phones get the list:** before each peer connection the app sends `get_ice_servers`, and the server replies `{ ok, iceServers, ttlSeconds }`. Only sockets that have joined a room get an answer, so credentials aren't given to anyone who just connects. If the request fails (e.g. an older backend), the app falls back to Google STUN.
+## Manual test (two phones)
 
-**Checking it works:** on one phone, switch to mobile data; on the other, use a restrictive Wi-Fi. If the viewer gets video, TURN is relaying. Your provider's dashboard should also show relay traffic.
-
-## Manual E2E checklist (two devices)
-
-Use after implementing Phase 2 client code:
-
-1. Device A: create room, start live stream (camera)
-2. Device B: join room, confirm video renders within 5s
-3. Device A: stop stream → Device B shows "stream ended"
-4. Repeat with screen share
-5. Confirm file-upload playback still works when live stream is inactive
-
-## Current status
-
-- **Signaling**: implemented in [`backend/src/sockets/webrtcHandlers.js`](../backend/src/sockets/webrtcHandlers.js)
-- **Room live stream state**: persisted on room, included in `room_state` on join
-- **Flutter WebRTC client**: implemented in [`mobile/lib/features/live_stream/`](../mobile/lib/features/live_stream/)
-- **SFU**: not started (mesh P2P for MVP)
+1. Phone A: create a room, start a live stream (camera).
+2. Phone B: join the room; video should appear within about 5 seconds.
+3. Phone C (optional): join late, while A is live; video should appear too.
+4. Phone A: stop the stream; B and C go back to the normal player.
+5. Repeat with screen share on Android (accept the recording prompt; a "Sharing your screen" notification shows while live).
+6. Put B on mobile data and A on Wi-Fi; video should still arrive (LiveKit's TURN).
+7. With the LiveKit variables unset, starting a stream shows "Live streaming is not available on this server yet".

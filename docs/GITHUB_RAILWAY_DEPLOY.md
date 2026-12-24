@@ -134,4 +134,4 @@ Railway auto-redeploys from GitHub.
 | `PERSIST_DEBOUNCE_MS` | `1000` | Room changes within this window are saved in one write |
 | `TRUST_PROXY` | `1` (Dockerfile) | Number of reverse proxies in front of the app, so rate limits see the real client IP. Railway: `1`. Leave unset with no proxy, or clients can fake their IP |
 | `CORS_ORIGINS` | not set | Web origins allowed to use the API from a browser, comma-separated (e.g. `https://rave.example.com`). Not needed for the mobile app. `*` allows every site; avoid in production |
-| `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`, `TURN_SECRET`, `TURN_TTL_SECONDS`, `STUN_URLS` | not set (STUN only) | Relay server for live streaming; see `docs/LIVE_STREAM.md` |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | not set (live streaming off) | LiveKit project for live streaming; see `docs/LIVE_STREAM.md` |

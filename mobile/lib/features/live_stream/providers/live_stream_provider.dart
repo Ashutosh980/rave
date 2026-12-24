@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_background/flutter_background.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/constants/socket_events.dart';
@@ -22,8 +22,8 @@ class LiveStreamState {
     this.isConnecting = false,
     this.source,
     this.role = LiveStreamRole.none,
-    this.localStream,
-    this.remoteStream,
+    this.localTrack,
+    this.remoteTrack,
     this.hostId,
     this.error,
   });
@@ -32,24 +32,28 @@ class LiveStreamState {
   final bool isConnecting;
   final LiveStreamSource? source;
   final LiveStreamRole role;
-  final MediaStream? localStream;
-  final MediaStream? remoteStream;
+
+  /// The host's own camera or screen, shown as a preview.
+  final lk.VideoTrack? localTrack;
+
+  /// The host's video, as received by a viewer.
+  final lk.VideoTrack? remoteTrack;
   final String? hostId;
   final String? error;
 
-  bool get showLiveVideo => localStream != null || remoteStream != null;
+  lk.VideoTrack? get videoTrack => localTrack ?? remoteTrack;
+  bool get showLiveVideo => videoTrack != null;
 
   LiveStreamState copyWith({
     bool? isActive,
     bool? isConnecting,
     LiveStreamSource? source,
     LiveStreamRole? role,
-    MediaStream? localStream,
-    MediaStream? remoteStream,
+    lk.VideoTrack? localTrack,
+    lk.VideoTrack? remoteTrack,
     String? hostId,
     String? error,
-    bool clearLocalStream = false,
-    bool clearRemoteStream = false,
+    bool clearRemoteTrack = false,
     bool clearError = false,
   }) {
     return LiveStreamState(
@@ -57,14 +61,18 @@ class LiveStreamState {
       isConnecting: isConnecting ?? this.isConnecting,
       source: source ?? this.source,
       role: role ?? this.role,
-      localStream: clearLocalStream ? null : (localStream ?? this.localStream),
-      remoteStream: clearRemoteStream ? null : (remoteStream ?? this.remoteStream),
+      localTrack: localTrack ?? this.localTrack,
+      remoteTrack: clearRemoteTrack ? null : (remoteTrack ?? this.remoteTrack),
       hostId: hostId ?? this.hostId,
       error: clearError ? null : (error ?? this.error),
     );
   }
 }
 
+/// Live streaming through LiveKit. The host publishes their camera or screen
+/// once to a LiveKit room, and LiveKit forwards it to every viewer, so the
+/// host's upload speed no longer limits the audience. The Rave server only
+/// says who is live and hands out LiveKit tokens.
 class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   LiveStreamNotifier(this._ref) : super(const LiveStreamState()) {
     _registerSocketListeners();
@@ -80,35 +88,15 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   }
 
   final Ref _ref;
-  final Map<String, RTCPeerConnection> _hostPeerConnections = {};
-  RTCPeerConnection? _viewerPeerConnection;
-  String? _viewerHostId;
+  lk.Room? _room;
+  lk.EventsListener<lk.RoomEvent>? _roomListener;
   bool _listenersRegistered = false;
   bool _viewerConnecting = false;
   bool _backgroundEnabled = false;
 
-  /// Used when the server can't be asked (e.g. an older backend).
-  static const _fallbackIceServers = [
-    {'urls': 'stun:stun.l.google.com:19302'},
-  ];
-
-  /// Peer connection settings with the server's STUN/TURN list, which
-  /// includes TURN when the backend has it configured.
-  Future<Map<String, dynamic>> _rtcConfig() async {
-    List<Map<String, dynamic>> iceServers;
-    try {
-      iceServers = await _socket.getIceServers();
-    } catch (e) {
-      debugPrint('Could not get ICE servers, using STUN only: $e');
-      iceServers = _fallbackIceServers;
-    }
-    return {
-      'iceServers': iceServers,
-      'sdpSemantics': 'unified-plan',
-    };
-  }
-
   SocketService get _socket => _ref.read(socketServiceProvider);
+
+  bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   void _registerSocketListeners() {
     if (_listenersRegistered) return;
@@ -116,17 +104,15 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
 
     _socket.on(SocketEvents.liveStreamAvailable, _onLiveStreamAvailable);
     _socket.on(SocketEvents.liveStreamEnded, _onLiveStreamEnded);
-    _socket.on(SocketEvents.webrtcOffer, _onWebRtcOffer);
-    _socket.on(SocketEvents.webrtcAnswer, _onWebRtcAnswer);
-    _socket.on(SocketEvents.webrtcIceCandidate, _onWebRtcIceCandidate);
   }
 
   void _onRoomSessionChanged(RoomSessionState? prev, RoomSessionState next) {
     final room = next.roomState;
     if (room == null) return;
 
+    // Joining a room where the host is already live.
     if (room.isHost || !room.liveStream.active) return;
-    if (state.isActive && state.role == LiveStreamRole.viewer) return;
+    if (state.role == LiveStreamRole.viewer) return;
 
     unawaited(_connectAsViewer(room.hostId));
   }
@@ -144,23 +130,29 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
 
     try {
       if (source == LiveStreamSource.camera) {
-        final granted = await _ensureCameraPermission();
-        if (!granted) {
+        if (!(await Permission.camera.request()).isGranted) {
           throw Exception('Camera permission denied');
         }
-      }
-
-      if (source == LiveStreamSource.screen && Platform.isAndroid) {
+      } else if (_isAndroid) {
         await _startAndroidScreenCapture();
       }
 
-      final stream = await _captureStream(source);
+      final lkRoom = await _connect();
+
+      final publication = source == LiveStreamSource.camera
+          ? await lkRoom.localParticipant?.setCameraEnabled(true)
+          : await lkRoom.localParticipant?.setScreenShareEnabled(true);
+      final track = publication?.track;
+      if (track is! lk.LocalVideoTrack) {
+        throw Exception('Could not start ${source.name} video');
+      }
+
       state = state.copyWith(
         isActive: true,
         isConnecting: false,
         role: LiveStreamRole.host,
         source: source,
-        localStream: stream,
+        localTrack: track,
         hostId: _ref.read(roomSessionProvider).participantId,
         clearError: true,
       );
@@ -169,19 +161,13 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
         source: source == LiveStreamSource.screen ? 'screen' : 'camera',
       );
     } catch (e) {
-      await _stopBackgroundService();
-      state = state.copyWith(
-        isConnecting: false,
-        isActive: false,
-        error: e.toString(),
-      );
+      await _cleanup();
+      state = LiveStreamState(error: _describeError(e));
     }
   }
 
-  /// Android 14+ only allows screen capture while a foreground service of
-  /// type mediaProjection is running, so ask for the capture permission and
-  /// start that service before getDisplayMedia. Without it Android kills the
-  /// app with a SecurityException as soon as capture starts.
+  /// Android 10+ only allows screen capture from a foreground service, after
+  /// the user has agreed to the system "start recording?" prompt.
   Future<void> _startAndroidScreenCapture() async {
     final allowed = await Helper.requestCapturePermission();
     if (!allowed) throw Exception('Screen sharing permission denied');
@@ -190,8 +176,7 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
       androidConfig: const FlutterBackgroundAndroidConfig(
         notificationTitle: 'Rave',
         notificationText: 'Sharing your screen',
-        notificationIcon:
-            AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+        notificationIcon: AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
         shouldRequestBatteryOptimizationsOff: false,
       ),
     );
@@ -201,45 +186,12 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
     _backgroundEnabled = true;
   }
 
-  Future<void> _stopBackgroundService() async {
-    if (!_backgroundEnabled) return;
-    _backgroundEnabled = false;
-    try {
-      await FlutterBackground.disableBackgroundExecution();
-    } catch (e) {
-      debugPrint('Could not stop background service: $e');
-    }
-  }
-
   Future<void> stopStream() async {
     if (state.role == LiveStreamRole.host && state.isActive) {
       _socket.liveStreamStop();
     }
     await _cleanup();
     state = const LiveStreamState();
-  }
-
-  Future<MediaStream> _captureStream(LiveStreamSource source) async {
-    if (source == LiveStreamSource.screen) {
-      return navigator.mediaDevices.getDisplayMedia({
-        'video': {'deviceId': 'broadcast'},
-        'audio': false,
-      });
-    }
-
-    return navigator.mediaDevices.getUserMedia({
-      'audio': false,
-      'video': {
-        'facingMode': 'user',
-        'width': 1280,
-        'height': 720,
-      },
-    });
-  }
-
-  Future<bool> _ensureCameraPermission() async {
-    final status = await Permission.camera.request();
-    return status.isGranted;
   }
 
   void _onLiveStreamAvailable(dynamic data) {
@@ -255,12 +207,12 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
 
   void _onLiveStreamEnded(dynamic data) {
     if (state.role != LiveStreamRole.viewer) return;
-    unawaited(_cleanupViewer());
+    unawaited(_cleanup());
     state = const LiveStreamState();
   }
 
   Future<void> _connectAsViewer(String hostId) async {
-    if (_viewerConnecting) return;
+    if (_viewerConnecting || _room != null) return;
     if (state.role == LiveStreamRole.host) return;
 
     _viewerConnecting = true;
@@ -272,180 +224,101 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
     );
 
     try {
-      await _cleanupViewer();
+      final lkRoom = await _connect();
 
-      final pc = await createPeerConnection(await _rtcConfig());
-      _viewerPeerConnection = pc;
-      _viewerHostId = hostId;
-
-      pc.onTrack = (event) {
-        if (event.streams.isEmpty) return;
-        state = state.copyWith(
-          isActive: true,
-          isConnecting: false,
-          remoteStream: event.streams.first,
-        );
-      };
-
-      pc.onIceCandidate = (candidate) {
-        if (candidate.candidate == null) return;
-        _socket.sendWebRtcIceCandidate(
-          toParticipantId: hostId,
-          candidate: candidate.toMap(),
-        );
-      };
-
-      final offer = await pc.createOffer({
-        'offerToReceiveVideo': true,
-        'offerToReceiveAudio': false,
-      });
-      await pc.setLocalDescription(offer);
-
-      _socket.sendWebRtcOffer(
-        toParticipantId: hostId,
-        sdp: offer.toMap(),
-      );
+      // The host may have published before we joined.
+      for (final participant in lkRoom.remoteParticipants.values) {
+        for (final pub in participant.videoTrackPublications) {
+          final track = pub.track;
+          if (track != null) _showRemoteTrack(track);
+        }
+      }
     } catch (e) {
-      state = state.copyWith(
-        isConnecting: false,
-        isActive: false,
-        error: e.toString(),
-      );
+      await _cleanup();
+      state = LiveStreamState(error: _describeError(e));
     } finally {
       _viewerConnecting = false;
     }
   }
 
-  Future<void> _onWebRtcOffer(dynamic data) async {
-    if (data is! Map) return;
-    if (state.role != LiveStreamRole.host || state.localStream == null) return;
-
-    final viewerId = data['fromParticipantId'] as String?;
-    final sdpMap = data['sdp'];
-    if (viewerId == null || sdpMap is! Map) return;
-
-    try {
-      var pc = _hostPeerConnections[viewerId];
-      if (pc == null) {
-        pc = await _createHostPeerConnection(viewerId);
-        _hostPeerConnections[viewerId] = pc;
-      }
-
-      final offer = _parseSdp(sdpMap);
-      await pc.setRemoteDescription(offer);
-
-      final answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-
-      _socket.sendWebRtcAnswer(
-        toParticipantId: viewerId,
-        sdp: answer.toMap(),
-      );
-    } catch (e) {
-      debugPrint('WebRTC offer handling failed: $e');
-    }
+  void _showRemoteTrack(lk.VideoTrack track) {
+    if (!mounted) return;
+    state = state.copyWith(isActive: true, isConnecting: false, remoteTrack: track);
   }
 
-  Future<void> _onWebRtcAnswer(dynamic data) async {
-    if (data is! Map) return;
-    if (state.role != LiveStreamRole.viewer) return;
+  /// Gets a token from the Rave server and joins this room's LiveKit room.
+  Future<lk.Room> _connect() async {
+    final credentials = await _socket.getLiveKitToken();
 
-    final sdpMap = data['sdp'];
-    if (sdpMap is! Map || _viewerPeerConnection == null) return;
-
-    try {
-      await _viewerPeerConnection!.setRemoteDescription(_parseSdp(sdpMap));
-      state = state.copyWith(isConnecting: false);
-    } catch (e) {
-      debugPrint('WebRTC answer handling failed: $e');
-    }
-  }
-
-  Future<void> _onWebRtcIceCandidate(dynamic data) async {
-    if (data is! Map) return;
-
-    final fromId = data['fromParticipantId'] as String?;
-    final candidateMap = data['candidate'];
-    if (fromId == null || candidateMap is! Map) return;
-
-    final candidate = _parseIceCandidate(candidateMap);
-    if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
-
-    try {
-      if (state.role == LiveStreamRole.host) {
-        final pc = _hostPeerConnections[fromId];
-        await pc?.addCandidate(candidate);
-      } else if (state.role == LiveStreamRole.viewer &&
-          fromId == _viewerHostId) {
-        await _viewerPeerConnection?.addCandidate(candidate);
-      }
-    } catch (e) {
-      debugPrint('ICE candidate handling failed: $e');
-    }
-  }
-
-  Future<RTCPeerConnection> _createHostPeerConnection(String viewerId) async {
-    final pc = await createPeerConnection(await _rtcConfig());
-    final stream = state.localStream!;
-
-    for (final track in stream.getTracks()) {
-      await pc.addTrack(track, stream);
-    }
-
-    pc.onIceCandidate = (candidate) {
-      if (candidate.candidate == null) return;
-      _socket.sendWebRtcIceCandidate(
-        toParticipantId: viewerId,
-        candidate: candidate.toMap(),
-      );
-    };
-
-    return pc;
-  }
-
-  RTCSessionDescription _parseSdp(Map<dynamic, dynamic> sdp) {
-    return RTCSessionDescription(
-      sdp['sdp'] as String,
-      sdp['type'] as String,
+    final lkRoom = lk.Room(
+      roomOptions: const lk.RoomOptions(
+        // Viewers receive a resolution that fits their screen, and the host
+        // only sends the qualities someone is actually watching.
+        adaptiveStream: true,
+        dynacast: true,
+      ),
     );
+    final listener = lkRoom.createListener()
+      ..on<lk.TrackSubscribedEvent>((event) {
+        final track = event.track;
+        if (track is lk.VideoTrack) _showRemoteTrack(track);
+      })
+      ..on<lk.TrackUnsubscribedEvent>((event) {
+        if (!mounted) return;
+        if (identical(event.track, state.remoteTrack)) {
+          state = state.copyWith(clearRemoteTrack: true, isConnecting: true);
+        }
+      })
+      ..on<lk.RoomDisconnectedEvent>((_) {
+        if (!mounted || _room != lkRoom) return;
+        unawaited(_cleanup());
+        state = const LiveStreamState();
+      });
+
+    _room = lkRoom;
+    _roomListener = listener;
+    await lkRoom.connect(credentials.url, credentials.token);
+    return lkRoom;
   }
 
-  RTCIceCandidate _parseIceCandidate(Map<dynamic, dynamic> candidate) {
-    return RTCIceCandidate(
-      candidate['candidate'] as String?,
-      candidate['sdpMid'] as String?,
-      candidate['sdpMLineIndex'] as int?,
-    );
-  }
-
-  Future<void> _cleanupViewer() async {
-    await _viewerPeerConnection?.close();
-    _viewerPeerConnection = null;
-    _viewerHostId = null;
-    state.remoteStream?.getTracks().forEach((t) => t.stop());
-
-    await _stopBackgroundService();
+  String _describeError(Object e) {
+    final message = e.toString();
+    if (message.contains('not set up')) {
+      return 'Live streaming is not available on this server yet';
+    }
+    return message;
   }
 
   Future<void> _cleanup() async {
-    for (final pc in _hostPeerConnections.values) {
-      await pc.close();
+    final lkRoom = _room;
+    final listener = _roomListener;
+    _room = null;
+    _roomListener = null;
+
+    await listener?.dispose();
+    if (lkRoom != null) {
+      try {
+        await lkRoom.disconnect();
+      } catch (e) {
+        debugPrint('LiveKit disconnect failed: $e');
+      }
+      await lkRoom.dispose();
     }
-    _hostPeerConnections.clear();
 
-    await _cleanupViewer();
-
-    state.localStream?.getTracks().forEach((t) => t.stop());
-    state.remoteStream?.getTracks().forEach((t) => t.stop());
+    if (_backgroundEnabled) {
+      _backgroundEnabled = false;
+      try {
+        await FlutterBackground.disableBackgroundExecution();
+      } catch (e) {
+        debugPrint('Could not stop background service: $e');
+      }
+    }
   }
 
   void teardownListeners() {
     if (!_listenersRegistered) return;
     _socket.off(SocketEvents.liveStreamAvailable);
     _socket.off(SocketEvents.liveStreamEnded);
-    _socket.off(SocketEvents.webrtcOffer);
-    _socket.off(SocketEvents.webrtcAnswer);
-    _socket.off(SocketEvents.webrtcIceCandidate);
     _listenersRegistered = false;
   }
 

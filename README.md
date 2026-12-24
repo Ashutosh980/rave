@@ -103,7 +103,7 @@ cd backend && npm test
 
 ## Phase 2 TODOs (in code)
 
-- ~~WebRTC camera streams~~ — MVP implemented (camera + screen share, mesh P2P)
+- ~~Live camera / screen streams~~ — implemented with LiveKit (see `docs/LIVE_STREAM.md`)
 - FFmpeg HLS transcoding for adaptive bitrate
 - S3 / cloud video storage
 - Redis for multi-instance room state
