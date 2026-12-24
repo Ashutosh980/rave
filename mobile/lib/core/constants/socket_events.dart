@@ -8,6 +8,8 @@ class SocketEvents {
   static const participantReconnected = 'participant_reconnected';
   static const hostChanged = 'host_changed';
 
+  static const timeSync = 'time_sync';
+
   static const syncPlay = 'sync_play';
   static const syncPause = 'sync_pause';
   static const syncSeek = 'sync_seek';

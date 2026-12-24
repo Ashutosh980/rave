@@ -22,6 +22,11 @@ function initSockets(httpServer) {
   setIo(io);
 
   io.on('connection', (socket) => {
+    // Clock sync: clients measure their offset from server time (NTP-style).
+    socket.on('time_sync', (_payload, ack) => {
+      if (typeof ack === 'function') ack({ serverTime: Date.now() });
+    });
+
     registerSocketHandlers(io, socket);
     registerSyncHandlers(io, socket);
     registerWebRtcHandlers(io, socket);
