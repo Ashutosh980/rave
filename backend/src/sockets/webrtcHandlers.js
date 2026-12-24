@@ -1,11 +1,24 @@
 const { getSocketContext } = require('./roomHandlers');
 const { getRoom, setLiveStream } = require('../services/roomService');
+const { getIceServers } = require('../services/iceService');
 
 /**
  * Phase 2 WebRTC signaling stubs.
  * See docs/LIVE_STREAM.md for full design.
  */
 function registerWebRtcHandlers(io, socket) {
+  // STUN/TURN servers for a peer connection. Only for sockets that have
+  // joined a room, so TURN credentials aren't handed to anyone who connects.
+  socket.on('get_ice_servers', (_payload, ack) => {
+    if (typeof ack !== 'function') return;
+    const ctx = getSocketContext(socket);
+    if (!ctx) {
+      ack({ ok: false, code: 'NOT_IN_ROOM', message: 'Join a room first' });
+      return;
+    }
+    ack({ ok: true, ...getIceServers(ctx.participantId) });
+  });
+
   socket.on('live_stream_start', (payload) => {
     const ctx = getSocketContext(socket);
     if (!ctx) return;

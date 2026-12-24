@@ -77,6 +77,25 @@ Server validates: sender is room host for `live_stream_start`; all WebRTC events
 | Mesh (host ↔ each viewer) | No extra infra | Host upload bandwidth scales with N | ≤3 viewers, prototype |
 | SFU (mediasoup/LiveKit) | Scales to many viewers | Extra service to deploy | Production |
 
+## TURN (relay) servers
+
+Phones first try to connect directly, using STUN to discover their public address. On strict mobile, office or hotel networks that fails, and the video has to go through a TURN relay. Without TURN, those viewers see a black screen.
+
+Railway can't run a TURN server (it needs UDP ports Railway doesn't expose), so use a managed provider or a small VPS running coturn. The backend works with either; set these variables on the Railway service:
+
+| Variable | Example | Notes |
+|----------|---------|-------|
+| `TURN_URLS` | `turn:turn.example.com:3478,turns:turn.example.com:5349` | Comma-separated. Include a `turns:` (TLS, port 443 or 5349) URL to get through firewalls that block everything else |
+| `TURN_USERNAME` / `TURN_CREDENTIAL` | from your provider | Static credentials, e.g. Metered or Twilio |
+| `TURN_SECRET` | coturn's `static-auth-secret` | coturn with `use-auth-secret`: the backend creates credentials that expire after `TURN_TTL_SECONDS` (default 3600). Takes priority over static credentials |
+| `STUN_URLS` | `stun:stun.l.google.com:19302` | The default. Set it empty to turn STUN off |
+
+With no `TURN_URLS`, only STUN is used, as before. The startup log says which mode is active, e.g. `TURN: 2 URL(s), shared-secret credentials`; it never prints secrets.
+
+**How phones get the list:** before each peer connection the app sends `get_ice_servers`, and the server replies `{ ok, iceServers, ttlSeconds }`. Only sockets that have joined a room get an answer, so credentials aren't given to anyone who just connects. If the request fails (e.g. an older backend), the app falls back to Google STUN.
+
+**Checking it works:** on one phone, switch to mobile data; on the other, use a restrictive Wi-Fi. If the viewer gets video, TURN is relaying. Your provider's dashboard should also show relay traffic.
+
 ## Manual E2E checklist (two devices)
 
 Use after implementing Phase 2 client code:

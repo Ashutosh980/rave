@@ -132,3 +132,4 @@ Railway auto-redeploys from GitHub.
 | `VIDEO_STORAGE_DIR` | `/app/storage/videos` | Video storage path |
 | `ROOMS_FILE` | `/app/storage/videos/rooms.json` | Saved room state; keep it on the volume |
 | `PERSIST_DEBOUNCE_MS` | `1000` | Room changes within this window are saved in one write |
+| `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`, `TURN_SECRET`, `TURN_TTL_SECONDS`, `STUN_URLS` | not set (STUN only) | Relay server for live streaming; see `docs/LIVE_STREAM.md` |

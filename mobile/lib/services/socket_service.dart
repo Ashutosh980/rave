@@ -160,6 +160,20 @@ class SocketService {
     });
   }
 
+  /// STUN/TURN servers for a new peer connection, in RTCPeerConnection
+  /// `iceServers` format. TURN credentials may be short-lived, so ask again
+  /// for each connection rather than caching.
+  Future<List<Map<String, dynamic>>> getIceServers() async {
+    final ack = await _emitWithAck(SocketEvents.getIceServers, {})
+        .timeout(const Duration(seconds: 5));
+    final servers = ack['iceServers'];
+    if (servers is! List) throw SocketException('Invalid ICE server list');
+    return servers
+        .whereType<Map>()
+        .map((s) => Map<String, dynamic>.from(s))
+        .toList();
+  }
+
   Future<Map<String, dynamic>> _emitWithAck(
     String event,
     Map<String, dynamic> data,

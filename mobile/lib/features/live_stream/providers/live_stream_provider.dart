@@ -84,12 +84,26 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   bool _listenersRegistered = false;
   bool _viewerConnecting = false;
 
-  static const _rtcConfig = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
+  /// Used when the server can't be asked (e.g. an older backend).
+  static const _fallbackIceServers = [
+    {'urls': 'stun:stun.l.google.com:19302'},
+  ];
+
+  /// Peer connection settings with the server's STUN/TURN list, which
+  /// includes TURN when the backend has it configured.
+  Future<Map<String, dynamic>> _rtcConfig() async {
+    List<Map<String, dynamic>> iceServers;
+    try {
+      iceServers = await _socket.getIceServers();
+    } catch (e) {
+      debugPrint('Could not get ICE servers, using STUN only: $e');
+      iceServers = _fallbackIceServers;
+    }
+    return {
+      'iceServers': iceServers,
+      'sdpSemantics': 'unified-plan',
+    };
+  }
 
   SocketService get _socket => _ref.read(socketServiceProvider);
 
@@ -219,7 +233,7 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
     try {
       await _cleanupViewer();
 
-      final pc = await createPeerConnection(_rtcConfig);
+      final pc = await createPeerConnection(await _rtcConfig());
       _viewerPeerConnection = pc;
       _viewerHostId = hostId;
 
@@ -330,7 +344,7 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   }
 
   Future<RTCPeerConnection> _createHostPeerConnection(String viewerId) async {
-    final pc = await createPeerConnection(_rtcConfig);
+    final pc = await createPeerConnection(await _rtcConfig());
     final stream = state.localStream!;
 
     for (final track in stream.getTracks()) {
