@@ -9,6 +9,7 @@ class SocketEvents {
   static const hostChanged = 'host_changed';
 
   static const timeSync = 'time_sync';
+  static const getIceServers = 'get_ice_servers';
 
   static const syncPlay = 'sync_play';
   static const syncPause = 'sync_pause';
