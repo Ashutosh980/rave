@@ -44,9 +44,9 @@ sequenceDiagram
   Server->>Viewer: live_stream_ended
 ```
 
-## Backend events (stubbed)
+## Backend events
 
-Implemented as no-op stubs in [`backend/src/sockets/webrtcHandlers.js`](../backend/src/sockets/webrtcHandlers.js):
+Implemented in [`backend/src/sockets/webrtcHandlers.js`](../backend/src/sockets/webrtcHandlers.js):
 
 | Event | Direction | Payload |
 |-------|-----------|---------|
@@ -57,8 +57,9 @@ Implemented as no-op stubs in [`backend/src/sockets/webrtcHandlers.js`](../backe
 | `webrtc_offer` | bidirectional via server | `{ toParticipantId, sdp }` |
 | `webrtc_answer` | bidirectional via server | `{ toParticipantId, sdp }` |
 | `webrtc_ice_candidate` | bidirectional via server | `{ toParticipantId, candidate }` |
+| `get_ice_servers` | client → server (ack) | — → `{ ok, iceServers, ttlSeconds }` |
 
-Server validates: sender is room host for `live_stream_start`; all WebRTC events require both parties in the same room.
+Server validates: sender is room host for `live_stream_start` and `live_stream_stop`; all WebRTC events require both parties in the same room, and the recipient gets `fromParticipantId` instead of `toParticipantId`; `get_ice_servers` requires the sender to have joined a room.
 
 ## Flutter implementation outline
 
