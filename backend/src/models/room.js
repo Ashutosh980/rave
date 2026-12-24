@@ -29,6 +29,7 @@
  * @property {PlaybackState} playbackState
  * @property {ChatMessage[]} chatMessages
  * @property {number} createdAt
+ * @property {number|null} emptySince  When the last connected participant left; null while anyone is connected
  */
 
 /** @returns {PlaybackState} */
