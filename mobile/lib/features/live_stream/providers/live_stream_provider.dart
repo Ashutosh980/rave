@@ -282,7 +282,10 @@ class LiveStreamNotifier extends StateNotifier<LiveStreamState> {
   }
 
   String _describeError(Object e) {
-    final message = e.toString();
+    var message = e.toString();
+    if (message.startsWith('Exception: ')) {
+      message = message.substring('Exception: '.length);
+    }
     if (message.contains('not set up')) {
       return 'Live streaming is not available on this server yet';
     }

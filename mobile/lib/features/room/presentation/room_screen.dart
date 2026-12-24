@@ -164,6 +164,21 @@ Server: $serverUrl
       },
     );
 
+    // Live stream failures (no LiveKit on the server, permission denied,
+    // connection lost) live in liveStreamProvider, not the room session.
+    ref.listen<String?>(
+      liveStreamProvider.select((s) => s.error),
+      (prev, next) {
+        if (next == null || next == prev || !mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      },
+    );
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
