@@ -85,15 +85,17 @@ Share this APK on WhatsApp / Drive. Friends only need the **Room ID** from the h
 
 ---
 
-## Optional — Persistent video storage
+## Persistent storage (rooms and videos)
 
-Railway’s default disk is **ephemeral** (videos lost on redeploy). For testing that’s fine.
+Railway’s default disk is **ephemeral**: without a volume, every redeploy deletes all rooms and videos.
 
-To keep videos across restarts:
+To keep them across deploys and restarts:
 
 1. Railway project → your service → **Volumes**
 2. Add volume mounted at `/app/storage/videos`
 3. Redeploy
+
+Room state (`rooms.json`) is saved in the same folder (set by `ROOMS_FILE` in the Dockerfile), so this one volume keeps both. After a redeploy the logs should show `Loaded N room(s) from /app/storage/videos/rooms.json`.
 
 ---
 
@@ -128,3 +130,6 @@ Railway auto-redeploys from GitHub.
 | `HOST` | `0.0.0.0` | Bind address |
 | `MAX_VIDEO_SIZE_MB` | `2048` | Max upload size |
 | `VIDEO_STORAGE_DIR` | `/app/storage/videos` | Video storage path |
+| `ROOMS_FILE` | `/app/storage/videos/rooms.json` | Saved room state; keep it on the volume |
+| `PERSIST_DEBOUNCE_MS` | `1000` | Room changes within this window are saved in one write |
+| `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`, `TURN_SECRET`, `TURN_TTL_SECONDS`, `STUN_URLS` | not set (STUN only) | Relay server for live streaming; see `docs/LIVE_STREAM.md` |

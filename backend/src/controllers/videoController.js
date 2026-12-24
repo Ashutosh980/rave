@@ -3,7 +3,13 @@ const path = require('path');
 const multer = require('multer');
 const { MAX_VIDEO_SIZE_MB, VIDEO_STORAGE_DIR } = require('../config');
 const { getRoom, isHostToken } = require('../services/roomService');
-const { saveVideo, getVideoPath, getVideoStats } = require('../services/videoService');
+const {
+  saveVideo,
+  getVideoPath,
+  getVideoStats,
+  getVideoContentType,
+  VIDEO_CONTENT_TYPES,
+} = require('../services/videoService');
 const { parseRangeHeader, streamRange } = require('../utils/rangeRequest');
 const { getIo } = require('../sockets/io');
 
@@ -26,8 +32,8 @@ const upload = multer({
   dest: VIDEO_STORAGE_DIR,
   limits: { fileSize: MAX_VIDEO_SIZE_MB * 1024 * 1024 },
   fileFilter(_req, file, cb) {
-    const allowed = /\.(mp4|webm|mkv|mov|avi)$/i;
-    if (allowed.test(path.extname(file.originalname))) {
+    // Accept exactly the formats we know how to serve.
+    if (Object.hasOwn(VIDEO_CONTENT_TYPES, path.extname(file.originalname).toLowerCase())) {
       cb(null, true);
     } else {
       cb(new Error('Unsupported video format'));
@@ -81,16 +87,17 @@ function streamVideoHandler(req, res) {
   const stats = getVideoStats(req.params.roomId);
   const fileSize = stats.size;
   const range = parseRangeHeader(req.headers.range, fileSize);
+  const contentType = getVideoContentType(filePath);
 
   res.set('Accept-Ranges', 'bytes');
 
   if (range) {
-    return streamRange(res, filePath, range, fileSize);
+    return streamRange(res, filePath, range, fileSize, contentType);
   }
 
   res.set({
     'Content-Length': fileSize,
-    'Content-Type': 'video/mp4',
+    'Content-Type': contentType,
   });
   fs.createReadStream(filePath).pipe(res);
 }

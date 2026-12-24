@@ -1,7 +1,7 @@
 const { generateRoomId, generateId, generateToken, tokensMatch } = require('../utils/idGenerator');
 const { createDefaultPlaybackState } = require('../models/room');
 const { MAX_CHAT_MESSAGES } = require('../config');
-const { loadRoomsFromDisk, saveRoomsToDisk } = require('./roomPersistence');
+const { loadRoomsFromDisk, createSaver } = require('./roomPersistence');
 
 /** @type {Map<string, import('../models/room').Room>} */
 const rooms = loadRoomsFromDisk();
@@ -17,8 +17,15 @@ function normalizeRoomId(roomId) {
   return roomId?.trim().toUpperCase();
 }
 
+const saver = createSaver(rooms);
+
 function persist() {
-  saveRoomsToDisk(rooms);
+  saver.schedule();
+}
+
+/** Writes any pending room changes now. Call before the process exits. */
+function flushRooms() {
+  saver.flushSync();
 }
 
 function countConnected(room) {
@@ -297,6 +304,8 @@ function serializeRoomPublic(room) {
 
 module.exports = {
   rooms,
+  persist,
+  flushRooms,
   createRoom,
   getRoom,
   joinRoom,

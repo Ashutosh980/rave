@@ -21,7 +21,7 @@ Copy the `https://xxxx.ngrok-free.app` URL into the app **Server URL** field. Sh
 1. Push `backend/` to GitHub
 2. Deploy on [Railway](https://railway.app) or [Render](https://render.com)
 3. Set env: `PORT=3000`, `HOST=0.0.0.0`
-4. Add persistent volume for `storage/videos/` (videos are stored on server)
+4. Add a persistent volume for `storage/videos/`. Videos and room state (`rooms.json`, see `ROOMS_FILE`) are both stored there.
 5. Copy your public URL, e.g. `https://rave-api.up.railway.app`
 
 ### Build APK with server baked in (recommended for sharing)

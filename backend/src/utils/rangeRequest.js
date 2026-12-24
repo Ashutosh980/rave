@@ -33,8 +33,9 @@ function parseRangeHeader(rangeHeader, fileSize) {
  * @param {string} filePath
  * @param {{ start: number, end: number }} range
  * @param {number} fileSize
+ * @param {string} contentType
  */
-function streamRange(res, filePath, range, fileSize) {
+function streamRange(res, filePath, range, fileSize, contentType) {
   const { start, end } = range;
   const chunkSize = end - start + 1;
 
@@ -43,7 +44,7 @@ function streamRange(res, filePath, range, fileSize) {
     'Content-Range': `bytes ${start}-${end}/${fileSize}`,
     'Accept-Ranges': 'bytes',
     'Content-Length': chunkSize,
-    'Content-Type': 'video/mp4',
+    'Content-Type': contentType,
   });
 
   const stream = fs.createReadStream(filePath, { start, end });

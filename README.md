@@ -43,6 +43,8 @@ Environment variables (optional):
 | `MAX_VIDEO_SIZE_MB` | `2048` | Upload limit |
 | `ROOM_IDLE_TTL_MINUTES` | `60` | Delete a room, and its video, after nobody has been connected for this long |
 | `ROOM_CLEANUP_INTERVAL_MINUTES` | `5` | How often to check for idle rooms |
+| `ROOMS_FILE` | `storage/rooms.json` | Where room state is saved |
+| `PERSIST_DEBOUNCE_MS` | `1000` | Room changes within this window are saved in one write |
 
 ## Setup — Flutter
 
